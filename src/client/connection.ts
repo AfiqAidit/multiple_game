@@ -56,12 +56,12 @@ export function connectPractice(
     npcHunters: role === 'deer' ? 1 : 0,
     allowNoDeer: true,
     allowNoHunter: true,
+    soloRole: role,
     headStart: 0,
     chasePractice: chase,
   });
   const queue: ServerMessage[] = [];
   const id = room.join({ send: (message) => queue.push(message) }, name)!;
-  room.receive(id, { type: 'role', role });
   room.receive(id, { type: 'start' });
 
   let last = performance.now();

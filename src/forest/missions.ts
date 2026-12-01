@@ -7,22 +7,25 @@ import type { Mover } from './mover';
 
 export const ROUND_SECONDS = 300;
 
-/** How many times each activity is on a deer's list. */
-const PLAN: [SpotKind, number][] = [
-  ['berries', 3],
-  ['meadow', 3],
-  ['scratch', 3],
-  ['pond', 2],
-];
-/** Actions on one deer's list. */
-export const ACTIONS = PLAN.reduce((sum, [, need]) => sum + need, 0);
+/** How many times each activity is on every deer's list. */
+export type Plan = Record<SpotKind, number>;
+
+/** The order tasks are listed in. */
+export const KINDS: SpotKind[] = ['berries', 'meadow', 'scratch', 'pond'];
+export const DEFAULT_PLAN: Plan = { berries: 3, meadow: 3, scratch: 3, pond: 2 };
+/** The most times one task can be asked for. */
+export const MAX_TASK = 6;
+
+export const planActions = (plan: Plan) => KINDS.reduce((sum, kind) => sum + plan[kind], 0);
+
+/** Actions on one deer's list, unless the host changes the missions. */
+export const ACTIONS = planActions(DEFAULT_PLAN);
 /**
- * Actions the team needs for each deer player. Lower than the list length, so
- * quicker deer can make up for those who are slower or caught.
+ * Actions the team needs for each deer player, unless the host changes it. Lower
+ * than the list length, so quicker deer can make up for those who are slower or
+ * caught.
  */
 export const TEAM_PER_DEER = 8;
-/** There is only one pond, so it may be used again. Other places count once. */
-const REPEATABLE: SpotKind[] = ['pond'];
 /** Extra room allowed at completion, in case another animal nudged you. */
 const REACH = 1.6;
 
@@ -33,20 +36,25 @@ export interface Mission {
   places: number[];
 }
 
-export function createMissions(): Mission[] {
-  return PLAN.map(([kind, need]) => ({ kind, need, places: [] }));
+export function createMissions(plan: Plan = DEFAULT_PLAN): Mission[] {
+  return KINDS.filter((kind) => plan[kind] > 0).map((kind) => ({ kind, need: plan[kind], places: [] }));
 }
 
 export const isDone = (mission: Mission) => mission.places.length >= mission.need;
 
 export const actionsDone = (missions: Mission[]) => missions.reduce((sum, m) => sum + m.places.length, 0);
 
-/** The places where this task would still count. */
+/**
+ * The places where this task would still count: those used least so far. So each
+ * place counts once before any counts twice, and a task asked for more often
+ * than there are places goes round again.
+ */
 export function openSpots(forest: Forest, mission: Mission): Spot[] {
   if (isDone(mission)) return [];
-  return forest.spots.filter(
-    (spot, i) => spot.kind === mission.kind && (REPEATABLE.includes(spot.kind) || !mission.places.includes(i)),
-  );
+  const spots = forest.spots.map((spot, index) => ({ spot, index })).filter(({ spot }) => spot.kind === mission.kind);
+  const used = (index: number) => mission.places.filter((place) => place === index).length;
+  const least = Math.min(...spots.map(({ index }) => used(index)));
+  return spots.filter(({ index }) => used(index) === least).map(({ spot }) => spot);
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PLAY_RADIUS, POND, POND_RADIUS, randomFrom, type Forest, type Placement } from '../layout';
-import type { Assets } from './assets';
+import { fadeNearCamera, type Assets } from './assets';
 
 const HORIZON = '#cfe9e4';
 
@@ -96,6 +96,10 @@ function ground(forest: Forest): THREE.Mesh {
     }
     colour.lerp(dirt, worn);
     colour.lerp(sand, 1 - smooth(Math.hypot(x - POND.x, z - POND.z), POND_RADIUS + 0.3, POND_RADIUS + 1.8));
+    // A bare track runs inside the fence, and the land beyond it is darker.
+    const edge = Math.hypot(x, z) - PLAY_RADIUS;
+    colour.lerp(dirt, (1 - smooth(Math.abs(edge + 0.9), 0.5, 1.4)) * 0.85);
+    if (edge > 0) colour.multiplyScalar(1 - 0.3 * smooth(edge, 0, 1.5));
     colour.toArray(colours, i * 3);
 
     // Gentle hills beyond the trees. The playing area stays flat.
@@ -245,6 +249,46 @@ function berries(forest: Forest, assets: Assets): THREE.InstancedMesh {
   return mesh;
 }
 
+/** A wooden rail fence, so the edge of the playing area can be seen. */
+function fence(): THREE.Group {
+  const posts = 128;
+  // Just outside where bodies are stopped.
+  const radius = PLAY_RADIUS + 0.1;
+  const wood = (name: string, color: string) => {
+    const material = new THREE.MeshStandardMaterial({ name, color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12 });
+    // Like the trees, it must not hide your deer when the camera is outside it.
+    fadeNearCamera(material);
+    return material;
+  };
+  const post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 1.3, 0.2), wood('post', '#c08d52'), posts);
+  const length = 2 * radius * Math.sin(Math.PI / posts);
+  const rail = new THREE.InstancedMesh(new THREE.BoxGeometry(length, 0.14, 0.08), wood('rail', '#d3a366'), posts * 2);
+
+  const matrix = new THREE.Matrix4();
+  const turn = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < posts; i++) {
+    const angle = (i / posts) * Math.PI * 2;
+    post.setMatrixAt(i, matrix.makeTranslation(Math.cos(angle) * radius, 0.65, Math.sin(angle) * radius));
+    // A rail spans the gap to the next post, at two heights.
+    const middle = angle + Math.PI / posts;
+    const reach = radius * Math.cos(Math.PI / posts);
+    turn.setFromAxisAngle(up, Math.PI / 2 - middle);
+    [0.6, 1.05].forEach((height, level) => {
+      const at = new THREE.Vector3(Math.cos(middle) * reach, height, Math.sin(middle) * reach);
+      rail.setMatrixAt(i * 2 + level, matrix.compose(at, turn, one));
+    });
+  }
+  const group = new THREE.Group();
+  for (const mesh of [post, rail]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
 export interface World {
   scene: THREE.Scene;
   /** Call every frame with the point the view is centred on. */
@@ -259,7 +303,7 @@ export function buildWorld(forest: Forest, assets: Assets): World {
 
   const dome = sky();
   const water = pond();
-  scene.add(dome, ground(forest), water.mesh, berries(forest, assets));
+  scene.add(dome, ground(forest), water.mesh, berries(forest, assets), fence());
   const thinnable = plant(scene, forest.scenery, assets);
 
   scene.add(new THREE.HemisphereLight('#dff2ff', '#6d7a3a', 1.5));

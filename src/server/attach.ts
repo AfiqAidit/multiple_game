@@ -13,6 +13,11 @@ import { TICK } from '../sim/constants';
 const BACKLOG_LIMIT = 256 * 1024;
 const MAX_MESSAGE = 2048;
 const MAX_CONNECTIONS = 100;
+/**
+ * Needed to open a room. Set HOST_PASSWORD on the host to use a private one,
+ * because this default can be read by anyone who has the code.
+ */
+export const DEFAULT_PASSWORD = 'afiq';
 
 /** This computer's addresses on the local network, for others to open. */
 export function lanAddresses(port: number): string[] {
@@ -28,7 +33,7 @@ export function attachGame(server: Pick<EventEmitter, 'on' | 'off'>, addresses: 
     random: () => randomBytes(4).readUInt32BE() / 2 ** 32,
     token: () => randomBytes(16).toString('hex'),
     addresses,
-    rotate: true,
+    password: process.env.HOST_PASSWORD || DEFAULT_PASSWORD,
   });
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
   const alive = new WeakSet<WebSocket>();

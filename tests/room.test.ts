@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NPC_DEER, type Actor, type Game } from '../src/forest/game';
 import { ROUND_SECONDS, type Mission } from '../src/forest/missions';
-import { EMPTY_ROOM_LIFE, Hub } from '../src/net/hub';
+import { EMPTY_ROOM_LIFE, Hub, MAX_MISSES, MISS_PAUSE } from '../src/net/hub';
 import { cleanName, parseClientMessage, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { GRACE, MAX_HUNTERS, MAX_PLAYERS, Room, SNAPSHOT_EVERY } from '../src/net/room';
 import { randomFrom } from '../src/forest/layout';
+import { chooseHunters } from './support/choose';
 
 const TICKS = 60;
 
@@ -19,7 +20,9 @@ function setup() {
     const connection = hub.connect({ send: (message) => inbox.push(JSON.parse(JSON.stringify(message))) });
     const last = <T extends ServerMessage['type']>(type: T) =>
       inbox.findLast((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
-    return { inbox, last, send: (m: ClientMessage) => connection.message(m), raw: connection.message, drop: connection.closed };
+    const send = (m: ClientMessage) => connection.message(m);
+    const you = () => last('joined')!.you;
+    return { inbox, last, send, you, raw: connection.message, drop: connection.closed };
   };
 
   const run = (seconds: number, each?: () => void) => {
@@ -76,20 +79,21 @@ describe('the lobby', () => {
 
   it('limits the number of hunters', () => {
     const { party } = setup();
-    const { players } = party(['A', 'B', 'C', 'D', 'E']);
-    for (const p of players) p.send({ type: 'role', role: 'hunter' });
+    const { players } = party(Array.from({ length: 9 }, (_, i) => `P${i}`));
+    chooseHunters(players[0], players.map((p) => p.you()));
     const hunters = players[0].last('lobby')!.players.filter((p) => p.role === 'hunter');
     expect(hunters).toHaveLength(MAX_HUNTERS);
-    expect(players[4].last('error')).toMatchObject({ fatal: false });
+    expect(players[0].last('error')).toMatchObject({ fatal: false });
   });
 
   it('needs at least one hunter', () => {
     const { party } = setup();
     const { players } = party(['A', 'B']);
+    chooseHunters(players[0], []);
     players[0].send({ type: 'start' });
     expect(players[0].last('start')).toBeUndefined();
     expect(players[0].last('error')!.message).toMatch(/hunter/);
-    players[1].send({ type: 'role', role: 'hunter' });
+    chooseHunters(players[0], [players[1].you()]);
     players[0].send({ type: 'start' });
     expect(players[0].last('start')).toBeDefined();
   });
@@ -99,7 +103,7 @@ describe('the lobby', () => {
     const { players } = party(['A', 'B']);
     players[1].send({ type: 'start' });
     expect(players[1].last('start')).toBeUndefined();
-    for (const p of players) p.send({ type: 'role', role: 'hunter' });
+    chooseHunters(players[0], players.map((p) => p.you()));
     players[0].send({ type: 'start' });
     expect(players[0].last('start')).toBeUndefined();
     expect(players[0].last('error')!.message).toMatch(/deer/);
@@ -117,7 +121,7 @@ describe('a round', () => {
   const started = (names = ['A', 'B', 'C']) => {
     const world = setup();
     const { code, players } = world.party(names);
-    players.at(-1)!.send({ type: 'role', role: 'hunter' });
+    chooseHunters(players[0], [players.at(-1)!.you()]);
     players[0].send({ type: 'start' });
     return { ...world, code, players, deer: players.slice(0, -1), hunter: players.at(-1)! };
   };
@@ -138,7 +142,10 @@ describe('a round', () => {
     run(2);
     const start = hunter.last('start')!;
     const state = hunter.last('state')!;
-    expect(Object.keys(start).sort()).toEqual(['looks', 'role', 'type', 'you']);
+    expect(Object.keys(start).sort()).toEqual(['looks', 'names', 'plan', 'role', 'type', 'you']);
+    // The only name sent is the hunter's own, over the hunter's character.
+    expect(start.names.filter(Boolean)).toEqual(['C']);
+    expect(start.names[start.you]).toBe('C');
     expect(Object.keys(state).sort()).toEqual([
       'actors', 'armed', 'chase', 'headStart', 'hunter', 'left', 'team', 'time', 'type',
     ]);
@@ -258,7 +265,7 @@ describe('a round', () => {
   const pair = () => {
     const { party, run, room } = setup();
     const { code, players } = party(['A', 'H']);
-    players[1].send({ type: 'role', role: 'hunter' });
+    chooseHunters(players[0], [players[1].you()]);
     players[0].send({ type: 'start' });
     type Inside = { round: { game: Game; seats: { actor: Actor; missions: Mission[] }[] } };
     const inside = (room(code) as unknown as Inside).round;
@@ -292,12 +299,70 @@ describe('a round', () => {
 describe('practising alone as a hunter', () => {
   it('runs a round with no deer players until the time is up', () => {
     const inbox: ServerMessage[] = [];
-    const room = new Room('SOLO', { random: randomFrom(3), token: () => 't', allowNoDeer: true });
+    const options = { random: randomFrom(3), token: () => 't', allowNoDeer: true, soloRole: 'hunter' as const };
+    const room = new Room('SOLO', options);
     const id = room.join({ send: (message) => inbox.push(message) }, 'Solo')!;
-    room.receive(id, { type: 'role', role: 'hunter' });
     room.receive(id, { type: 'start' });
     for (let i = 0; i < 10 * TICKS; i++) room.tick();
     expect(room.playing).toBe(true);
+  });
+});
+
+describe('the host password', () => {
+  function locked() {
+    let tokens = 0;
+    const hub = new Hub({ random: randomFrom(8), token: () => `t${++tokens}`, password: 'secret-word' });
+    const browser = () => {
+      const inbox: ServerMessage[] = [];
+      const connection = hub.connect({ send: (message) => inbox.push(JSON.parse(JSON.stringify(message))) });
+      return { inbox, send: (m: ClientMessage) => connection.message(m), types: () => inbox.map((m) => m.type) };
+    };
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * TICKS; i++) hub.tick();
+    };
+    return { hub, browser, run };
+  }
+
+  it('shows the host tools for the host code, typed as a room code', () => {
+    const { hub, browser } = locked();
+    const host = browser();
+    // The room code box shows capitals, so the case does not matter.
+    host.send({ type: 'join', code: 'SECRET-WORD', name: 'A' });
+    expect(host.types()).toEqual(['unlocked']);
+    expect(hub.rooms.size).toBe(0);
+  });
+
+  it('refuses to open a room without it', () => {
+    const { hub, browser } = locked();
+    for (const password of [undefined, 'guess']) {
+      const stranger = browser();
+      stranger.send({ type: 'create', name: 'A', password });
+      expect(stranger.inbox.at(-1)).toEqual({ type: 'error', message: 'Wrong password.', fatal: true });
+    }
+    expect(hub.rooms.size).toBe(0);
+    browser().send({ type: 'create', name: 'A', password: 'secret-word' });
+    expect(hub.rooms.size).toBe(1);
+  });
+
+  it('is not needed to join a room', () => {
+    const { hub, browser } = locked();
+    browser().send({ type: 'create', name: 'A', password: 'secret-word' });
+    const [code] = hub.rooms.keys();
+    const guest = browser();
+    guest.send({ type: 'join', code, name: 'B' });
+    expect(guest.types()).toContain('joined');
+  });
+
+  it('pauses after many wrong guesses, then lets the host back in', () => {
+    const { browser, run } = locked();
+    for (let i = 0; i < MAX_MISSES; i++) browser().send({ type: 'join', code: `NO${i}`, name: 'G' });
+    const host = browser();
+    host.send({ type: 'join', code: 'SECRET-WORD', name: 'A' });
+    expect(host.inbox.at(-1)).toMatchObject({ message: 'Too many wrong codes. Wait a minute.' });
+    run(MISS_PAUSE + 1);
+    const again = browser();
+    again.send({ type: 'join', code: 'SECRET-WORD', name: 'A' });
+    expect(again.types()).toEqual(['unlocked']);
   });
 });
 
@@ -319,6 +384,16 @@ describe('room upkeep', () => {
     expect(hub.rooms.size).toBe(1);
     run(2);
     expect(hub.rooms.size).toBe(0);
+  });
+
+  it('ignores the still-here message', () => {
+    const { party, run } = setup();
+    const { players } = party(['A']);
+    const before = players[0].inbox.length;
+    players[0].raw({ type: 'ping' });
+    run(1);
+    expect(parseClientMessage({ type: 'ping' })).toEqual({ type: 'ping' });
+    expect(players[0].inbox.length).toBe(before);
   });
 
   it('cleans up names', () => {

@@ -34,7 +34,7 @@ export const treeFade = { value: 1 };
  * Dissolves parts of trees that are right in front of the camera, so a branch
  * never hides your deer. Bushes stay solid because they are meant to give cover.
  */
-function fadeNearCamera(material: THREE.Material): void {
+export function fadeNearCamera(material: THREE.Material): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.treeFade = treeFade;
     shader.fragmentShader = `uniform float treeFade;\n${shader.fragmentShader}`.replace(

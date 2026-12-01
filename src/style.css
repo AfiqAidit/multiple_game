@@ -243,12 +243,6 @@ button:disabled {
   gap: 10px;
 }
 
-label {
-  margin-bottom: -6px;
-  color: #b8c2cf;
-  font-size: 13px;
-}
-
 input {
   width: 100%;
   min-width: 0;
@@ -316,13 +310,6 @@ button.link {
   color: #ffc857;
   font-size: 30px;
   letter-spacing: 0.15em;
-  user-select: text;
-}
-
-#share {
-  margin: 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
   user-select: text;
 }
 
@@ -443,31 +430,6 @@ details dl {
   background: #a8322cee;
 }
 
-fieldset {
-  display: grid;
-  gap: 6px;
-  margin: 14px 0 0;
-  padding: 8px 10px 10px;
-  border: 1px solid #3a475a;
-  border-radius: 8px;
-}
-
-legend {
-  padding: 0 4px;
-  color: #b8c2cf;
-  font-size: 13px;
-}
-
-fieldset label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: inherit;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
 input[type='checkbox'] {
   width: 16px;
   height: 16px;
@@ -481,12 +443,6 @@ input[type='range'] {
   border: 0;
   background: none;
   accent-color: #ffc857;
-}
-
-fieldset small {
-  color: #b8c2cf;
-  font-size: 12px;
-  line-height: 1.4;
 }
 
 
@@ -593,16 +549,6 @@ select {
   display: none;
 }
 
-#scoring {
-  margin: 0;
-  font-size: 13px;
-}
-
-#scoring ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
-}
-
 #fold {
   display: block;
   width: auto;
@@ -630,4 +576,78 @@ select {
 #missions.closed #list,
 #missions.closed #threat {
   display: none;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+#screen-home {
+  margin-top: 12px;
+}
+
+#name {
+  padding: 14px 16px;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+}
+
+#name::placeholder {
+  font-weight: 400;
+}
+
+#host-tools {
+  display: grid;
+  gap: 10px;
+}
+
+#options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+#options .row {
+  align-items: center;
+}
+
+button.small {
+  width: auto;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+#mission-settings {
+  margin: 0;
+}
+
+.tasks {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tasks label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+#board button {
+  width: 84px;
+  padding: 2px 0;
+  border: 1px solid #3a475a;
+  background: #222c3b;
+  color: #f4f1ea;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+#board tr.hunter button {
+  border-color: #4a86d8;
+  background: #1f3a63;
 }

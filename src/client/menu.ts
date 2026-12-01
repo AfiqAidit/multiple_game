@@ -1,7 +1,8 @@
 // The screens before, between and during rounds. Player names are always set as
 // plain text, never as HTML.
 import type { Role } from '../forest/game';
-import { MAX_HUNTERS, type ServerMessage } from '../net/protocol';
+import { KINDS, MAX_TASK, planActions } from '../forest/missions';
+import type { ServerMessage, Settings } from '../net/protocol';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,22 +21,11 @@ export interface MenuState {
   playing: boolean;
 }
 
-const INTRO = {
-  home: 'Hide among the herd, or hunt the players hiding in it.',
-  lobby: 'Choose a role. The host starts when everyone is here.',
-  turns: 'Hunters take turns. The host starts when everyone is here.',
-  round: '',
-};
-
-const GOAL: Record<Role, string> = {
-  deer: 'Your goal: finish the team missions before time runs out. Behave like the herd, because caught deer cannot help.',
-  hunter: 'Your goal: catch every deer player. A real player gives your bolt back; any other shot uses it up.',
-};
-
 interface Row {
   name: string;
   note: string;
-  role: string;
+  /** Text, or for the host a button that switches the player. */
+  role: string | HTMLButtonElement;
   className: string;
   last: number | null;
   total: number;
@@ -55,7 +45,9 @@ function line({ name, note, role, className, last, total }: Row): HTMLTableRowEl
   const detail = document.createElement('small');
   detail.textContent = note;
   who.append(detail);
-  tr.append(who, cell(role), cell(last === null ? '–' : `+${last}`, 'score'), cell(String(total), 'score total'));
+  const next = cell(typeof role === 'string' ? role : '');
+  if (typeof role !== 'string') next.append(role);
+  tr.append(who, next, cell(last === null ? '–' : `+${last}`, 'score'), cell(String(total), 'score total'));
   return tr;
 }
 
@@ -70,11 +62,8 @@ export function leader(lobby: Lobby): string {
   const names = everyone.filter((p) => p.points === best).map((p) => p.name);
   // Once all have hunted, the comparison is as fair as it gets.
   const complete = lobby.players.every((p) => p.hunted > 0);
-  const result =
-    names.length > 1 ? `${list(names)} are tied on ${best} points.` : `${names[0]} leads with ${best} points.`;
-  return complete
-    ? `Everyone has had a turn as hunter. ${result}`
-    : `After ${lobby.rounds} round${lobby.rounds === 1 ? '' : 's'}: ${result}`;
+  const result = `${names.length > 1 ? 'Tied' : 'Leader'}: ${list(names)} · ${best} points`;
+  return complete ? `Everyone has hunted. ${result}` : result;
 }
 
 function describe(ending: Ending, practice: boolean): { title: string; text: string } {
@@ -82,14 +71,10 @@ function describe(ending: Ending, practice: boolean): { title: string; text: str
   // A hunter practising alone has no team or rivals to report on.
   if (practice && ending.target === 0) {
     const title = ending.reason === 'out-of-bolts' ? 'Out of bolts' : 'Time is up';
-    return { title, text: 'Practice round finished.' };
+    return { title, text: '' };
   }
-  if (practice && ending.reason === 'hunted-down') {
-    return { title: 'Hunter down!', text: 'That is how the chase is won.' };
-  }
-  if (practice && ending.reason === 'survived') {
-    return { title: 'The hunter got away', text: 'Hold Shift to gallop, and steer into them.' };
-  }
+  if (practice && ending.reason === 'hunted-down') return { title: 'Hunter down!', text: '' };
+  if (practice && ending.reason === 'survived') return { title: 'The hunter got away', text: '' };
   if (practice) {
     return { title: ending.reason === 'complete' ? 'Missions complete!' : 'Time is up', text: progress };
   }
@@ -112,7 +97,39 @@ function describe(ending: Ending, practice: boolean): { title: string; text: str
   }
 }
 
-function renderBoard(lobby: Lobby, you: number): void {
+/** A button on the host's screen to switch one player between the two roles. */
+function switchRole(id: number, name: string, role: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = role;
+  button.dataset.player = String(id);
+  button.setAttribute('aria-label', `${name}: ${role}. Switch role.`);
+  return button;
+}
+
+/** Fills a list of numbers, rebuilding it only when its range changes. */
+function numbers(id: string, from: number, to: number, value: number): void {
+  const select = $<HTMLSelectElement>(id);
+  const range = `${from}-${to}`;
+  if (select.dataset.range !== range) {
+    select.dataset.range = range;
+    select.replaceChildren(
+      ...Array.from({ length: to - from + 1 }, (_, i) => new Option(String(from + i), String(from + i))),
+    );
+  }
+  select.value = String(value);
+}
+
+function renderSettings({ hunters, plan, goal }: Settings, picked: boolean): void {
+  $<HTMLSelectElement>('hunter-count').value = String(hunters);
+  // A hand-picked team decides the number itself.
+  $<HTMLSelectElement>('hunter-count').disabled = picked;
+  $('shuffle').textContent = picked ? 'Choose at random' : 'Draw again';
+  for (const kind of KINDS) numbers(`task-${kind}`, 0, MAX_TASK, plan[kind]);
+  numbers('goal', 1, planActions(plan), goal);
+}
+
+function renderBoard(lobby: Lobby, you: number, choosing: boolean): void {
   const scored = lobby.rounds > 0;
   // Highest first once there is something to compare.
   const players = scored ? [...lobby.players].sort((a, b) => b.points - a.points) : lobby.players;
@@ -124,10 +141,11 @@ function renderBoard(lobby: Lobby, you: number): void {
     if (p.id === lobby.host) notes.push('host');
     if (!p.connected) notes.push('reconnecting');
     if (scored) notes.push(turns(p.hunted));
+    const role = p.role === 'hunter' ? 'Hunter' : 'Deer';
     return line({
       name: p.id === you ? `${p.name} (you)` : p.name,
       note: notes.join(' · '),
-      role: p.role === 'hunter' ? 'Hunter' : 'Deer',
+      role: choosing ? switchRole(p.id, p.name, role) : role,
       className: [p.role, scored && p.points === best ? 'leading' : ''].join(' '),
       last: p.last,
       total: p.points,
@@ -143,63 +161,51 @@ function renderBoard(lobby: Lobby, you: number): void {
   $('standing').textContent = leader(lobby);
 }
 
-export function renderMenu({ joined, lobby, ending, practice, role, playing }: MenuState): void {
+export function renderMenu(state: MenuState): void {
+  const { joined, lobby, ending, practice, role, playing } = state;
   const inRound = role !== null;
   const screen = !joined || !lobby ? 'home' : inRound ? 'round' : 'lobby';
   $('menu').hidden = inRound && playing;
   for (const name of ['home', 'lobby', 'round']) $(`screen-${name}`).hidden = name !== screen;
 
   const finished = screen === 'lobby' && ending ? describe(ending, practice) : null;
-  const intro = screen === 'lobby' && lobby?.rotate ? INTRO.turns : INTRO[screen];
   $('title').textContent = finished?.title ?? 'Antler and Arrow';
-  $('intro').textContent = finished?.text ?? (role ? GOAL[role] : intro);
+  $('intro').textContent = finished?.text ?? '';
+  $('intro').hidden = !finished?.text;
   if (screen !== 'lobby' || !joined || !lobby) return;
 
-  const me = lobby.players.find((p) => p.id === joined.you);
   const host = lobby.players.find((p) => p.id === lobby.host);
   const hosting = joined.you === lobby.host;
   const idle = !practice && !lobby.playing;
+  const choosing = idle && hosting;
 
   $('invite').hidden = practice;
-  $('settings').hidden = !idle || !hosting;
-  $('roles').hidden = !idle || lobby.rotate;
+  $('settings').hidden = !choosing;
+  $('mission-settings').hidden = !choosing;
   $('board').hidden = practice;
   $('standing').hidden = practice || lobby.rounds === 0;
-  $('scoring').hidden = practice;
-  $('reset-scores').hidden = !idle || !hosting || lobby.rounds === 0;
-  $<HTMLInputElement>('rotate').checked = lobby.rotate;
-  $<HTMLSelectElement>('hunter-count').value = String(lobby.hunters);
-  $('hunter-count-label').hidden = !lobby.rotate;
+  $('reset-scores').hidden = !choosing || lobby.rounds === 0;
   $('room-code').textContent = joined.code;
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  const addresses = local ? joined.addresses : [location.origin];
-  $('share').textContent = addresses.length
-    ? `Others open ${addresses.join(' or ')} and enter this code.`
-    : 'Only this computer can join. To invite others, start the game with "npm run host".';
 
-  renderBoard(lobby, joined.you);
+  renderSettings(lobby.settings, lobby.picked);
+  renderBoard(lobby, joined.you, choosing);
 
   const hunters = lobby.players.filter((p) => p.role === 'hunter').length;
   const deer = lobby.players.length - hunters;
-  $('be-deer').setAttribute('aria-pressed', String(me?.role === 'deer'));
-  $('be-hunter').setAttribute('aria-pressed', String(me?.role === 'hunter'));
-  $<HTMLButtonElement>('be-hunter').disabled = me?.role !== 'hunter' && hunters >= MAX_HUNTERS;
 
   const start = $<HTMLButtonElement>('start');
   start.hidden = !hosting || lobby.playing;
   start.disabled = !practice && (deer === 0 || hunters === 0);
   start.textContent = !ending ? 'Start round' : practice ? 'Play again' : 'Play next round';
 
-  const missing = deer === 0 ? ' Needs at least 1 deer.' : hunters === 0 ? ' Needs at least 1 hunter.' : '';
-  let waiting: string;
-  if (lobby.playing) waiting = 'A round is being played. You will be in the next one.';
+  // Only what stops the round from starting, or who you are waiting for.
+  let waiting = '';
+  if (lobby.playing) waiting = 'Round in progress';
   else if (practice) waiting = '';
-  else if (hosting && lobby.rotate && lobby.players.length < 2) waiting = 'Waiting for another player to join.';
-  else if (hosting) waiting = `${deer} deer and ${hunters} of ${MAX_HUNTERS} hunters.${missing}`;
-  else {
-    const turn = lobby.rotate && me ? `You will be a ${me.role} next. ` : '';
-    waiting = `${turn}Waiting for ${host?.name ?? 'the host'} to start.`;
-  }
+  else if (!hosting) waiting = `Waiting for ${host?.name ?? 'the host'}`;
+  else if (lobby.players.length < 2) waiting = 'Needs 2 players';
+  else if (deer === 0) waiting = 'Needs 1 deer';
+  else if (hunters === 0) waiting = 'Needs 1 hunter';
   $('waiting').textContent = waiting;
 }
 

@@ -1,0 +1,24 @@
+# Render Blueprint: hosts the page and the multiplayer rooms from one program.
+services:
+  - type: web
+    name: antler-and-arrow
+    runtime: node
+    region: singapore
+    # Free. With no payment card on the account, Render suspends free services
+    # when a monthly allowance runs out instead of charging.
+    plan: free
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist-server/main.js
+    healthCheckPath: /
+    # Rooms live in the program's memory, so there must be exactly one copy.
+    numInstances: 1
+    # A new version restarts the program and closes every room, so publishing is
+    # started by hand from the dashboard.
+    autoDeployTrigger: "off"
+    domains:
+      - game1.afiqaidit.dev
+    # To use a private room password, add HOST_PASSWORD in the dashboard.
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.1"

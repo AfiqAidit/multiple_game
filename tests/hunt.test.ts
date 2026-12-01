@@ -19,6 +19,7 @@ import {
 } from '../src/net/room';
 import { NOTICE } from '../src/forest/flee';
 import { FLEEING } from '../src/forest/mover';
+import { chooseHunters } from './support/choose';
 
 const TICKS = 60;
 
@@ -48,7 +49,7 @@ function hunt(deer = 2, hunters = 1, options: Partial<RoomOptions> = {}) {
       send: (m: ClientMessage) => room.receive(id, m),
     };
   });
-  for (const p of players.slice(deer)) p.send({ type: 'role', role: 'hunter' });
+  chooseHunters(players[0], players.slice(deer).map((p) => p.id));
   players[0].send({ type: 'start' });
 
   const { game, seats } = (room as unknown as Inside).round;
@@ -432,6 +433,7 @@ describe('practising the chase', () => {
       allowNoHunter: true,
       headStart: 0,
       chasePractice: true,
+      soloRole: 'deer',
     });
     const id = room.join({ send: (m) => inbox.push(JSON.parse(JSON.stringify(m)) as ServerMessage) }, 'Learner')!;
     room.receive(id, { type: 'start' });

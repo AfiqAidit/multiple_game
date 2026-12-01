@@ -29,15 +29,34 @@ npm run host
 The window prints two addresses. The host opens http://localhost:4000. Everyone
 else opens the address shown after "For other players". Then:
 
-1. The host enters a name and clicks **Create a room**.
-2. Others enter their name and the 4-character room code, then click **Join**.
-3. Hunters are chosen in turn, and the lobby shows who is next. A round needs at
-   least 2 players.
-4. The host clicks **Start round**, and everyone clicks **Enter the forest**.
+1. The host types the host code (`afiq`) in the **Room code** box and clicks
+   **Join**. **Create a room** and the practice buttons appear.
+2. The host enters a name and clicks **Create a room**.
+3. Others enter their name and the 4-character room code, then click **Join**.
+4. The host sets hunters and missions if wanted, clicks **Start round**, and
+   everyone clicks **Enter as deer** or **Enter as hunter**.
 5. After each round the scoreboard appears. Click **Play next round**.
 
 Keep the window open and the host laptop awake. Press Ctrl+C to stop. To use a
 different port, set `PORT` before starting.
+
+## Host settings
+
+Only the host sees these, in the lobby.
+
+- **Hunters:** by default they are drawn at random, and everyone hunts once before
+  anyone hunts twice. **Auto** is 1 hunter for up to 5 players, 2 for 6 to 10 and
+  3 for 11 or more. You can set 1 to 6, and everyone else is a deer. **Draw again**
+  picks a new random set.
+- **Choosing by hand:** tap a player's **Deer** or **Hunter** button. The choice
+  lasts for one round. **Choose at random** drops it.
+- **Missions:** 0 to 6 of each task, and the **Team goal per deer** (actions the
+  team needs for each deer player). The usual setup is 3, 3, 3, 2 with a goal of 8.
+  Long lists may not fit in 5 minutes. Each place counts once before any counts
+  twice.
+- The choices are remembered in the host's browser and used for the next room.
+- **Names:** a small white name floats over each hunter. Trees hide it. Deer are
+  never named.
 
 **If others cannot open the address:**
 
@@ -78,7 +97,7 @@ them, facing them. The hunter is thrown clear and falls. Hunters run slower than
 deer but turn faster. Missions and the round clock no longer matter once the chase
 starts.
 
-To try it alone, click **Practise the chase** on the first screen: you start as a
+To try it alone, enter the host code and click **Practise the chase**: you start as a
 deer beside a computer hunter who runs away.
 
 ### When a round ends
@@ -98,10 +117,6 @@ balanced by real play. They are at the top of `src/net/room.ts` and
 | Hunter | 4 for each player caught, 3 for never being knocked down |
 | Winning side | 5 each |
 
-- **Taking turns (on by default):** the people who have hunted least go next. The
-  automatic number of hunters is 1 for up to 5 players, 2 for 6 to 10, and 3 for
-  11 or more. With 15 players, everyone hunts once in **5 rounds**.
-- The host can set 1 to 3 hunters, or switch turns off so players choose.
 - The lobby shows each person's points from the last round and their total. Once
   everyone has hunted, it says so, which is a natural point to announce a winner.
   With 5-minute rounds, 15 people need about half an hour.
@@ -116,10 +131,14 @@ balanced by real play. They are at the top of `src/net/room.ts` and
 The point values are at the top of `src/net/scores.ts` and have not been tried
 with real players.
 
+## The edge of the map
+
+A wooden fence, with a bare track inside it, marks where the playing area ends.
+
 ## Sound
 
 - Sound starts after your first click on the page.
-- The menu has **On**, volume and **I am wearing headphones**. **M** turns sound
+- **Sound and graphics** in the menu has sound, volume and **Headphones**. **M** turns sound
   on or off during a round.
 - You hear footsteps and hoofbeats, eating, drinking and antler rubbing nearby,
   shots from anywhere, round signals and a forest background.
@@ -144,8 +163,8 @@ with real players.
 - **Host leaving** passes the host role to another player. Closing the hosting
   window ends every room.
 
-**Practise** buttons on the first screen start a round on your own, as a deer, as
-a hunter, or straight into the chase.
+After the host code, the first screen also offers practice rounds as a deer, as a
+hunter, or straight into the chase.
 
 ## Can it handle 15 players?
 
@@ -166,7 +185,7 @@ draws about 2 million triangles. Test the weakest laptop before game day.
 
 ## Low graphics
 
-For a slower laptop, tick **Low graphics** in the menu. It draws fewer pixels,
+For a slower laptop, open **Sound and graphics** and tick **Low graphics**. It draws fewer pixels,
 turns off shadows and thins the grass and the trees beyond the edge. Trees, rocks
 and bushes inside the forest stay, so nobody gains an advantage. The game suggests
 it once if drawing stays slow.
@@ -177,14 +196,42 @@ drawing time and the number of triangles. It has not been tried on a slow laptop
 ## Putting it online
 
 The game needs **one program that keeps running** (`dist-server/main.js`), because
-rooms live in its memory and every player must connect to the same one. It suits a
-server you control, behind HTTPS with WebSockets passed through.
+rooms live in its memory and every player must connect to the same one.
+`render.yaml` sets this up on [Render](https://render.com).
 
-Vercel Functions are not suitable as the code stands: their WebSocket documentation
-says new connections may reach different instances, and connections end at the
-function's time limit.
+1. In Render, choose **New**, then **Blueprint**, and select this repository.
+2. After the first deploy, note the service address ending in `onrender.com`.
+3. In the Vercel project, remove `game1.afiqaidit.dev` from its **Domains**.
+4. In Vercel's DNS records for `afiqaidit.dev`, delete anything still set for
+   `game1`, then add a **CNAME** record: name `game1`, value the `onrender.com`
+   address (without `https://`).
+5. In Render, open the service's custom domains and click **Verify**.
 
-Once online, anyone who knows the address can open the game and create a room.
+- **Updates do not publish themselves.** After new code is pushed, use **Manual
+  Deploy** in Render. A deploy restarts the program, which closes every room and
+  erases the scores, so never deploy during a session.
+- **Free plan, no charges:** do not add a payment card to the Render account.
+  According to Render's documentation, free services are then suspended until the
+  next month if an allowance runs out, and Render emails you when you approach a
+  limit and again if you exceed it. Check usage on the Billing page. The game also
+  tells players when it cannot reach the host.
+- **Sleep:** a free service sleeps after 15 minutes with no traffic and takes about
+  a minute to wake, so open the game a few minutes early. An open room sends a
+  short message every 4 minutes to stay awake.
+- **Data:** about 22 KB a second for each player during rounds. A 30-minute game
+  day with 15 people is estimated at under 0.7 GB of the 5 GB included each month.
+- Vercel Functions are not suitable as the code stands: new connections may reach
+  different instances, and connections end at a time limit.
+
+Once online, anyone who knows the address can open the game and join a room if
+they have its code. Opening a room needs the host code.
+
+### Host code
+
+The default is `afiq`. It is typed in the **Room code** box, in any letter case.
+Anyone who can read this code can see it. For a private one, set `HOST_PASSWORD`
+on the host (in Render, under the service's environment variables), using up to 16
+characters.
 
 ## Develop
 

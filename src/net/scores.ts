@@ -1,6 +1,6 @@
 // Points across the rounds of one room, and whose turn it is to hunt.
 import type { Role } from '../forest/game';
-import { MAX_HUNTERS, type EndReason, type HunterSetting } from './protocol';
+import { MAX_HUNTERS, type EndReason } from './protocol';
 
 export const POINTS = {
   /** A deer, for each mission action finished. */
@@ -21,7 +21,7 @@ export const POINTS = {
 export const autoHunters = (players: number) => (players >= 11 ? 3 : players >= 6 ? 2 : 1);
 
 /** How many of `players` should hunt, always leaving at least one deer. */
-export function hunterCount(setting: HunterSetting, players: number): number {
+export function hunterCount(setting: number, players: number): number {
   return Math.max(0, Math.min(setting || autoHunters(players), MAX_HUNTERS, players - 1));
 }
 

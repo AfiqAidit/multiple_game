@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { Timeline } from '../src/net/timeline';
-import { attachGame } from '../src/server/attach';
+import { attachGame, DEFAULT_PASSWORD } from '../src/server/attach';
 import { webServer } from '../src/server/web';
 
 let server: Server;
@@ -80,7 +80,7 @@ describe('the web server', () => {
 describe('online play', () => {
   it('runs a round for 15 players', async () => {
     const players = await Promise.all(Array.from({ length: 15 }, () => player()));
-    players[0].send({ type: 'create', name: 'Host' });
+    players[0].send({ type: 'create', name: 'Host', password: DEFAULT_PASSWORD });
     const { code } = await players[0].next('joined');
     for (const [i, p] of players.slice(1).entries()) p.send({ type: 'join', code, name: `Guest ${i + 1}` });
     await Promise.all(players.map((p) => p.next('joined')));
@@ -112,6 +112,19 @@ describe('online play', () => {
     expect(state.team.target).toBe(96);
   });
 
+  it('only opens a room for someone with the host password', async () => {
+    const stranger = await player();
+    stranger.send({ type: 'create', name: 'Stranger' });
+    await expect(stranger.next('error')).resolves.toMatchObject({ message: 'Wrong password.' });
+    expect(stranger.inbox.some((m) => m.type === 'joined')).toBe(false);
+  });
+
+  it('shows the host tools for the host code', async () => {
+    const host = await player();
+    host.send({ type: 'join', code: DEFAULT_PASSWORD.toUpperCase(), name: 'Host' });
+    await expect(host.next('unlocked')).resolves.toEqual({ type: 'unlocked' });
+  });
+
   it('turns away pages from other websites', async () => {
     await expect(player('http://elsewhere.example')).rejects.toThrow();
   });
@@ -122,7 +135,7 @@ describe('online play', () => {
     rude.socket.send('x'.repeat(10_000));
     await closed;
     const polite = await player();
-    polite.send({ type: 'create', name: 'Still working' });
+    polite.send({ type: 'create', name: 'Still working', password: DEFAULT_PASSWORD });
     await expect(polite.next('joined')).resolves.toBeDefined();
   });
 });

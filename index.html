@@ -29,41 +29,53 @@
         <p id="loading">Loading…</p>
         <div id="app" hidden>
           <h1 id="title">Antler and Arrow</h1>
-          <p id="intro"></p>
+          <p id="intro" hidden></p>
           <p id="error" role="alert" hidden></p>
 
           <section id="screen-home">
-            <label for="name">Your name</label>
-            <input id="name" maxlength="16" autocomplete="nickname" />
-            <button id="create" type="button">Create a room</button>
+            <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" />
             <form id="join-form" class="row">
-              <input id="code" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" />
-              <button type="submit">Join</button>
+              <input id="code" maxlength="16" placeholder="Room code" aria-label="Room code" autocomplete="off" />
+              <button id="join" type="submit">Join</button>
             </form>
-            <div class="row">
-              <button id="practice-deer" class="quiet" type="button">Practise as deer</button>
-              <button id="practice-hunter" class="quiet" type="button">Practise as hunter</button>
+            <div id="host-tools" hidden>
+              <button id="create" type="button">Create a room</button>
+              <div class="row">
+                <button id="practice-deer" class="quiet" type="button">Practise as deer</button>
+                <button id="practice-hunter" class="quiet" type="button">Practise as hunter</button>
+              </div>
+              <button id="practice-chase" class="quiet" type="button">Practise the chase</button>
             </div>
-            <button id="practice-chase" class="quiet" type="button">Practise the chase</button>
           </section>
 
           <section id="screen-lobby" hidden>
             <div id="invite">
               <div class="code">Room code <strong id="room-code"></strong></div>
-              <p id="share"></p>
             </div>
             <div id="settings" class="settings">
-              <label><input id="rotate" type="checkbox" /> Take turns as hunter</label>
-              <label id="hunter-count-label">
-                Hunters
+              <label>Hunters
                 <select id="hunter-count">
                   <option value="0">Auto</option>
                   <option value="1">1</option>
                   <option value="2">2</option>
                   <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="6">6</option>
                 </select>
               </label>
+              <button id="shuffle" class="quiet small" type="button">Draw again</button>
             </div>
+            <details id="mission-settings">
+              <summary>Missions</summary>
+              <div class="tasks">
+                <label>Eat berries <select id="task-berries"></select></label>
+                <label>Graze in meadows <select id="task-meadow"></select></label>
+                <label>Rub antlers <select id="task-scratch"></select></label>
+                <label>Drink at the pond <select id="task-pond"></select></label>
+                <label>Team goal per deer <select id="goal"></select></label>
+              </div>
+            </details>
             <p id="standing" role="status"></p>
             <div id="board">
               <table>
@@ -78,20 +90,8 @@
                 <tbody id="players"></tbody>
               </table>
             </div>
-            <div id="roles" class="row">
-              <button id="be-deer" class="quiet" type="button">Play as deer</button>
-              <button id="be-hunter" class="quiet" type="button">Play as hunter</button>
-            </div>
             <button id="start" type="button">Start round</button>
             <p id="waiting"></p>
-            <details id="scoring">
-              <summary>How points work</summary>
-              <ul>
-                <li><strong>Deer:</strong> 1 for each mission action, 3 for escaping, 3 for each hunter knocked down.</li>
-                <li><strong>Hunters:</strong> 4 for each player caught, 3 for staying on your feet.</li>
-                <li><strong>Everyone on the winning side:</strong> 5.</li>
-              </ul>
-            </details>
             <button id="reset-scores" class="link" type="button">Reset scores</button>
             <button id="leave" class="link" type="button">Leave room</button>
           </section>
@@ -101,30 +101,23 @@
             <button id="quit" class="link" type="button">Leave room</button>
           </section>
 
-          <fieldset id="sound">
-            <legend>Sound</legend>
+          <details id="options">
+            <summary>Sound and graphics</summary>
             <div class="row">
-              <label><input id="sound-on" type="checkbox" /> On</label>
+              <label><input id="sound-on" type="checkbox" /> Sound</label>
               <input id="volume" type="range" min="0" max="100" aria-label="Volume" />
             </div>
-            <label><input id="headphones" type="checkbox" /> I am wearing headphones</label>
-            <small>
-              Adds your own deer's sounds and the mission chime. Leave it off on speakers, or people nearby
-              may work out who you are.
-            </small>
-          </fieldset>
-
-          <fieldset>
-            <legend>Graphics</legend>
-            <label><input id="low-graphics" type="checkbox" /> Low graphics, for slower laptops</label>
-          </fieldset>
+            <label><input id="headphones" type="checkbox" /> Headphones</label>
+            <label><input id="low-graphics" type="checkbox" /> Low graphics</label>
+          </details>
 
           <details>
             <summary>How to play</summary>
             <p>
               <strong>Deer:</strong> your goal is the team missions, and staying hidden is how you reach it. Go
               to a coloured marker, press E and stand still until the bar fills. Computer deer do the same
-              things you do. You win when the team total is full: 8 actions for each deer player.
+              things you do. You win when the team total is full: 8 actions for each deer player, unless the host
+              changes it.
             </p>
             <p>
               <strong>Hunters:</strong> you have 5 bolts. Hit a real player and the bolt comes back; anything
@@ -138,6 +131,11 @@
             <p>
               <strong>Time:</strong> the round ends the moment the clock reaches zero. <strong>Out of the
               round:</strong> fly around with W A S D, Space to rise and C to sink.
+            </p>
+            <p>
+              <strong>Points:</strong> deer get 1 for each mission action, 3 for escaping and 3 for each hunter
+              knocked down. Hunters get 4 for each player caught and 3 for staying on their feet. The winning
+              side gets 5 each.
             </p>
             <dl>
               <dt>W A S D</dt>

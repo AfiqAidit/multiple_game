@@ -8,6 +8,8 @@ import {
   actionsDone,
   completeMission,
   createMissions,
+  DEFAULT_PLAN,
+  planActions,
   ROUND_SECONDS,
   TEAM_PER_DEER,
   type Mission,
@@ -22,8 +24,8 @@ import {
   type ActorState,
   type ClientMessage,
   type EndReason,
-  type HunterSetting,
   type ServerMessage,
+  type Settings,
   type Use,
   type Vector,
 } from './protocol';
@@ -76,8 +78,8 @@ export interface RoomOptions {
   /** Allows a round with no hunting players, for practising as a deer. */
   allowNoHunter?: boolean;
   headStart?: number;
-  /** Whether a new room chooses hunters in turn. The host can change it. */
-  rotate?: boolean;
+  /** Gives the only player this role every round, for practising. */
+  soloRole?: Role;
   /** Starts straight into the chase, against computer hunters who run away. */
   chasePractice?: boolean;
 }
@@ -145,15 +147,14 @@ export class Room {
   private host = 0;
   private round: Round | null = null;
   private readonly board = new Scoreboard();
-  private rotate: boolean;
-  private hunters: HunterSetting = 0;
+  private settings: Settings = { hunters: 0, plan: DEFAULT_PLAN, goal: TEAM_PER_DEER };
+  /** The hunters the host chose for the next round, or null to choose at random. */
+  private picks: Set<number> | null = null;
 
   constructor(
     readonly code: string,
     private readonly options: RoomOptions,
-  ) {
-    this.rotate = options.rotate ?? false;
-  }
+  ) {}
 
   get playing(): boolean {
     return this.round !== null;
@@ -218,6 +219,7 @@ export class Room {
 
   leave(id: number): void {
     if (!this.members.delete(id)) return;
+    this.picks?.delete(id);
     const seat = this.round?.seats.find((s) => s.memberId === id);
     if (seat) seat.actor.controlled = false;
     if (id === this.host) this.passHost();
@@ -230,31 +232,29 @@ export class Room {
 
     if (message.type === 'leave') {
       this.leave(id);
-    } else if (message.type === 'settings' || message.type === 'reset-scores') {
+    } else if (
+      message.type === 'settings' ||
+      message.type === 'pick' ||
+      message.type === 'shuffle' ||
+      message.type === 'reset-scores'
+    ) {
       if (this.round) return;
       if (id !== this.host) {
         this.error(member, 'Only the host can change that.');
         return;
       }
       if (message.type === 'settings') {
-        this.rotate = message.rotate;
-        this.hunters = message.hunters;
+        const { hunters, plan, goal } = message;
+        // The team cannot be asked for more than the lists hold.
+        this.settings = { hunters, plan, goal: Math.max(1, Math.min(goal, planActions(plan))) };
+      } else if (message.type === 'pick') {
+        if (!this.pick(member, message.player)) return;
+      } else if (message.type === 'shuffle') {
+        this.picks = null;
+        for (const other of this.members.values()) other.tiebreak = this.options.random();
       } else {
         this.board.reset(this.names());
       }
-      this.sendLobby();
-    } else if (message.type === 'role') {
-      if (this.round || message.role === member.role) return;
-      if (this.rotate) {
-        this.error(member, 'Hunters are taking turns. The host can turn that off.');
-        return;
-      }
-      const hunters = [...this.members.values()].filter((m) => m.role === 'hunter').length;
-      if (message.role === 'hunter' && hunters >= MAX_HUNTERS) {
-        this.error(member, `There can be only ${MAX_HUNTERS} hunters.`);
-        return;
-      }
-      member.role = message.role;
       this.sendLobby();
     } else if (message.type === 'start') {
       this.start(member);
@@ -303,13 +303,12 @@ export class Room {
     }
     for (const other of [...this.members.values()]) if (!other.client) this.members.delete(other.id);
     const players = [...this.members.values()];
-    if (this.rotate) {
-      if (players.length < 2) {
-        this.error(member, 'Taking turns needs at least 2 players.');
-        return;
-      }
-      this.takeTurns();
+    const solo = this.options.soloRole !== undefined;
+    if (!solo && players.length < 2) {
+      this.error(member, 'A round needs at least 2 players.');
+      return;
     }
+    this.assignRoles();
     if (!this.options.allowNoDeer && !players.some((m) => m.role === 'deer')) {
       this.error(member, 'At least one player must be a deer.');
       return;
@@ -331,7 +330,7 @@ export class Room {
         name: m.name,
         role: m.role,
         actor: game.seats[i],
-        missions: m.role === 'deer' ? createMissions() : [],
+        missions: m.role === 'deer' ? createMissions(this.settings.plan) : [],
         held: STAND,
         quiet: 0,
         out: false,
@@ -577,7 +576,7 @@ export class Room {
    * catching them helps the hunters.
    */
   private team(round: Round): { done: number; target: number } {
-    const perDeer = this.options.teamPerDeer ?? TEAM_PER_DEER;
+    const perDeer = this.options.teamPerDeer ?? this.settings.goal;
     let done = 0;
     let target = 0;
     for (const seat of round.seats) {
@@ -611,6 +610,8 @@ export class Room {
     });
     if (counts) this.board.record(results);
     this.round = null;
+    // The next round is random again unless the host chooses once more.
+    this.picks = null;
     this.broadcast({ type: 'end', reason, done, target, results });
     // Free the places of anyone who did not come back during the round.
     for (const member of [...this.members.values()]) {
@@ -627,6 +628,11 @@ export class Room {
       looks: game.actors.map((a) => a.look),
       you: game.actors.indexOf(seat.actor),
       role: seat.role,
+      plan: this.settings.plan,
+      // Only hunters are named. A name over a deer would give the player away.
+      names: game.actors.map(
+        (actor) => this.round!.seats.find((s) => s.actor === actor && s.role === 'hunter')?.name ?? null,
+      ),
     });
   }
 
@@ -663,11 +669,36 @@ export class Room {
     }
   }
 
-  /** Gives the hunter role to whoever's turn it is. */
-  private takeTurns(): void {
-    const ready = [...this.members.values()].filter((m) => m.client);
-    const chosen = this.board.pickHunters(ready, hunterCount(this.hunters, ready.length));
-    for (const member of this.members.values()) member.role = chosen.has(member.name) ? 'hunter' : 'deer';
+  /**
+   * Sets who hunts next: the host's choice if there is one, otherwise a random
+   * draw in which everyone hunts once before anyone hunts twice.
+   */
+  private assignRoles(): void {
+    const { soloRole } = this.options;
+    let hunters: (member: Member) => boolean;
+    if (soloRole) hunters = () => soloRole === 'hunter';
+    else if (this.picks) {
+      const picks = this.picks;
+      hunters = (member) => picks.has(member.id);
+    } else {
+      const ready = [...this.members.values()].filter((m) => m.client);
+      const chosen = this.board.pickHunters(ready, hunterCount(this.settings.hunters, ready.length));
+      hunters = (member) => chosen.has(member.name);
+    }
+    for (const member of this.members.values()) member.role = hunters(member) ? 'hunter' : 'deer';
+  }
+
+  /** The host switches one player. Starts from whoever was due to hunt. */
+  private pick(host: Member, player: number): boolean {
+    if (!this.members.has(player)) return false;
+    const picks = new Set([...this.members.values()].filter((m) => m.role === 'hunter').map((m) => m.id));
+    if (picks.has(player)) picks.delete(player);
+    else if (picks.size >= MAX_HUNTERS) {
+      this.error(host, `There can be only ${MAX_HUNTERS} hunters.`);
+      return false;
+    } else picks.add(player);
+    this.picks = picks;
+    return true;
   }
 
   private names(): string[] {
@@ -676,7 +707,7 @@ export class Room {
 
   private sendLobby(): void {
     // Between rounds the lobby shows who is due to hunt next.
-    if (this.rotate && !this.round) this.takeTurns();
+    if (!this.round) this.assignRoles();
     const players = [...this.members.values()].map((m) => ({
       id: m.id,
       name: m.name,
@@ -689,8 +720,8 @@ export class Room {
       players,
       host: this.host,
       playing: this.round !== null,
-      rotate: this.rotate,
-      hunters: this.hunters,
+      settings: this.settings,
+      picked: this.picks !== null,
       rounds: this.board.rounds,
       away: this.board.away(this.names()),
     });

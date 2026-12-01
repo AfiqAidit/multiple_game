@@ -9,10 +9,10 @@ import { SPOT_COLOURS } from './render/markers';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export const MISSION_NAMES: Record<SpotKind, string> = {
-  berries: 'Eat at 3 berry bushes',
-  meadow: 'Graze in 3 flower meadows',
-  scratch: 'Rub antlers on 3 dead trees',
-  pond: 'Drink at the pond twice',
+  berries: 'Eat berries',
+  meadow: 'Graze in meadows',
+  scratch: 'Rub antlers',
+  pond: 'Drink at the pond',
 };
 
 export const clock = (seconds: number) => {

@@ -8,10 +8,9 @@ import { createSound } from '../client/soundSettings';
 import { createView } from '../client/view';
 import { Input } from '../input';
 import {
-  CODE_LENGTH,
   type ClientMessage,
-  type HunterSetting,
   type ServerMessage,
+  type Settings,
   type Use,
 } from '../net/protocol';
 import { Timeline, type Pose } from '../net/timeline';
@@ -19,7 +18,7 @@ import '../style.css';
 import type { Look, Role } from './game';
 import { createHud, MISSION_NAMES } from './hud';
 import { createForest, PLAY_RADIUS } from './layout';
-import { actionsDone, createMissions, openSpots, type Mission } from './missions';
+import { actionsDone, createMissions, openSpots, planActions, type Mission } from './missions';
 import { promptFor } from './prompt';
 import { loadAssets } from './render/assets';
 
@@ -29,6 +28,17 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const SESSION = 'antler-room';
 const NAME = 'antler-name';
 const RETRIES = 8;
+/**
+ * Some web hosts stop a program that hears nothing for 15 minutes, which a
+ * quiet lobby could reach.
+ */
+const KEEP_AWAKE_MS = 4 * 60 * 1000;
+/** Where the host code is kept, so a refresh stays in host mode. */
+const HOST = 'antler-host';
+/** The host's choices from last time, used again for the next room. */
+const SETTINGS = 'antler-settings';
+const HOST_DOWN =
+  'Cannot reach the game host. Try again in a minute. If it still fails, the free hosting limit may be used up.';
 /** Said once, to someone who is now out of the round. */
 const WATCH_HINT = ' Fly around with W A S D.';
 
@@ -86,6 +96,12 @@ async function main() {
   let round: Round | null = null;
   let practice = false;
   let retries = 0;
+  /** The host code, once the server has accepted it. */
+  let password = storage.read('sessionStorage', HOST);
+  /** What was typed in the room code box. */
+  let attempt = '';
+  /** Whether a new room still needs the host's choices from last time. */
+  let restore = false;
   let retryTimer = 0;
   let use: Use | undefined;
   let sent = '';
@@ -146,6 +162,16 @@ async function main() {
     refresh();
   };
 
+  /** Sends the host's choices from last time. The server checks them again. */
+  const restoreSettings = () => {
+    try {
+      const saved = JSON.parse(storage.read('localStorage', SETTINGS) ?? 'null') as Settings | null;
+      if (saved) connection?.send({ type: 'settings', hunters: saved.hunters, plan: saved.plan, goal: saved.goal });
+    } catch {
+      // Unreadable choices are ignored and the usual ones apply.
+    }
+  };
+
   const disarmReset = () => {
     delete $('reset-scores').dataset.armed;
     $('reset-scores').textContent = 'Reset scores';
@@ -169,6 +195,10 @@ async function main() {
       } else if (message.type === 'lobby') {
         lobby = message;
         disarmReset();
+        if (restore && message.host === joined?.you) {
+          restore = false;
+          restoreSettings();
+        }
       } else if (message.type === 'start') {
         ending = null;
         director.reset();
@@ -177,15 +207,14 @@ async function main() {
           you: message.you,
           role: message.role,
           looks: message.looks,
-          missions: message.role === 'deer' ? createMissions() : [],
+          missions: message.role === 'deer' ? createMissions(message.plan) : [],
           timeline: new Timeline(),
           state: null,
           aimed: false,
         };
-        view.populate(message.looks, message.you, message.role);
+        view.populate(message.looks, message.you, message.role, message.names);
         hud.show(round.missions);
-        $('enter').textContent =
-          message.role === 'deer' ? 'Enter the forest as a deer' : 'Enter the forest as a hunter';
+        $('enter').textContent = message.role === 'deer' ? 'Enter as deer' : 'Enter as hunter';
       } else if (message.type === 'state') {
         if (!round) return;
         const first = round.state === null;
@@ -241,6 +270,15 @@ async function main() {
         // A hunter practising alone neither wins nor loses.
         if (round && !(practice && message.target === 0)) sound.play(endCues(message.reason, round.role));
         endRound();
+      } else if (message.type === 'unlocked') {
+        // Only asked to check the password, so the line is no longer needed.
+        connection?.close();
+        connection = null;
+        password = attempt;
+        storage.write('sessionStorage', HOST, password);
+        $<HTMLInputElement>('code').value = '';
+        $('host-tools').hidden = false;
+        showError('');
       } else if (message.type === 'error') {
         if (message.fatal) return reset(message.message);
         showError(message.message);
@@ -251,7 +289,7 @@ async function main() {
 
     lost() {
       const saved = storage.read('sessionStorage', SESSION);
-      if (!saved || retries >= RETRIES) return reset('The connection to the host was lost.');
+      if (!saved || retries >= RETRIES) return reset(HOST_DOWN);
       retries++;
       input.stop();
       showError('Connection lost. Reconnecting…');
@@ -294,20 +332,26 @@ async function main() {
 
   click('create', () => {
     showError('');
-    open({ type: 'create', name: playerName() });
+    restore = true;
+    open({ type: 'create', name: playerName(), password: password ?? '' });
   });
+
   $('join-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const code = $<HTMLInputElement>('code').value.trim();
-    if (code.length !== CODE_LENGTH) return showError(`The room code has ${CODE_LENGTH} letters or numbers.`);
+    // The host code is typed here too, and the server tells the two apart.
+    attempt = $<HTMLInputElement>('code').value.trim();
+    if (!attempt) return showError('Enter the room code.');
     showError('');
-    open({ type: 'join', code, name: playerName() });
+    open({ type: 'join', code: attempt, name: playerName() });
   });
   click('practice-deer', () => rehearse('deer'));
   click('practice-hunter', () => rehearse('hunter'));
   click('practice-chase', () => rehearse('deer', true));
-  click('be-deer', () => connection?.send({ type: 'role', role: 'deer' }));
-  click('be-hunter', () => connection?.send({ type: 'role', role: 'hunter' }));
+  click('shuffle', () => connection?.send({ type: 'shuffle' }));
+  $('players').addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest('button');
+    if (button) connection?.send({ type: 'pick', player: Number(button.dataset.player) });
+  });
   click('start', () => {
     showError('');
     connection?.send({ type: 'start' });
@@ -316,11 +360,27 @@ async function main() {
   click('fold', () => hud.fold());
 
   const changeSettings = () => {
-    const hunters = Number($<HTMLSelectElement>('hunter-count').value) as HunterSetting;
-    connection?.send({ type: 'settings', rotate: $<HTMLInputElement>('rotate').checked, hunters });
+    const number = (id: string) => Number($<HTMLSelectElement>(id).value);
+    const plan = {
+      berries: number('task-berries'),
+      meadow: number('task-meadow'),
+      scratch: number('task-scratch'),
+      pond: number('task-pond'),
+    };
+    // A list with nothing on it cannot be played, so put the old numbers back.
+    if (planActions(plan) === 0) {
+      showError('Choose at least 1 mission.');
+      return refresh();
+    }
+    showError('');
+    const goal = Math.min(number('goal'), planActions(plan));
+    const settings = { hunters: number('hunter-count'), plan, goal };
+    storage.write('localStorage', SETTINGS, JSON.stringify(settings));
+    connection?.send({ type: 'settings', ...settings });
   };
-  $('rotate').addEventListener('change', changeSettings);
-  $('hunter-count').addEventListener('change', changeSettings);
+  for (const id of ['hunter-count', 'task-berries', 'task-meadow', 'task-scratch', 'task-pond', 'goal']) {
+    $(id).addEventListener('change', changeSettings);
+  }
   // Scores cannot be brought back, so resetting takes a second click.
   click('reset-scores', () => {
     const button = $('reset-scores');
@@ -329,7 +389,7 @@ async function main() {
       disarmReset();
     } else {
       button.dataset.armed = 'yes';
-      button.textContent = 'Click again to erase all scores';
+      button.textContent = 'Confirm reset';
     }
   });
   for (const id of ['leave', 'quit']) {
@@ -341,11 +401,15 @@ async function main() {
 
   $<HTMLInputElement>('name').value = storage.read('localStorage', NAME) ?? '';
   $<HTMLInputElement>('code').value = new URLSearchParams(location.search).get('room') ?? '';
+  $('host-tools').hidden = password === null;
   loading.hidden = true;
   $('app').hidden = false;
   refresh();
   const saved = storage.read('sessionStorage', SESSION);
   if (saved) rejoin(saved);
+  setInterval(() => {
+    if (!practice) connection?.send({ type: 'ping' });
+  }, KEEP_AWAKE_MS);
 
   /** Sends your controls when they change, and now and then so the room knows you are there. */
   const sendInput = (now: number) => {

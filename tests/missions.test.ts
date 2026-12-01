@@ -119,6 +119,29 @@ describe('doing a mission', () => {
   });
 });
 
+describe('missions the host changes', () => {
+  it('lists only the tasks asked for', () => {
+    const list = createMissions({ berries: 5, meadow: 0, scratch: 1, pond: 0 });
+    expect(list.map((m) => [m.kind, m.need])).toEqual([['berries', 5], ['scratch', 1]]);
+  });
+
+  it('goes round the places again when asked for more times than there are places', () => {
+    const { game, run, use, goTo, done, missions } = atPond([['berries', 5]]);
+    const bushes = game.forest.spots.filter((s) => s.kind === 'berries');
+    for (const bush of bushes) {
+      goTo(bush);
+      run(10, use());
+    }
+    expect(openSpots(game.forest, missions[0])).toEqual(bushes);
+    goTo(bushes[0]);
+    run(10, use());
+    // The same bush cannot count again until the others have had their turn.
+    run(10, use());
+    expect(done()).toBe(4);
+    expect(openSpots(game.forest, missions[0])).toEqual(bushes.slice(1));
+  });
+});
+
 /** Plays like a careful person: walks to the closest place that still counts and uses it. */
 function pilot(game: Game, missions: Mission[]): Intent {
   const { mover } = game.seats[0];
@@ -147,7 +170,6 @@ describe('missions among the herd', () => {
       if (!share && actionsDone(missions) >= TEAM_PER_DEER) share = time;
     }
     expect(actionsDone(missions)).toBe(ACTIONS);
-    if (process.env.SHOW_TIMES) console.log(`round ${seed}: share ${share.toFixed(0)} s, all ${time.toFixed(0)} s`);
     // A fair share leaves plenty of time to act naturally and avoid hunters.
     const times = `share after ${share.toFixed(0)} s, all after ${time.toFixed(0)} s`;
     // The share fills a good part of the round, with time left to act naturally.

@@ -3,22 +3,35 @@
 // does not help a hunter.
 import type { Look, Role } from '../forest/game';
 import type { Activity } from '../forest/layout';
+import { KINDS, MAX_TASK, planActions, type Plan } from '../forest/missions';
 import type { Standing } from './scores';
 
 /** Path of the game connection on the web server. */
 export const SOCKET_PATH = '/play';
 export const NAME_LENGTH = 16;
 export const CODE_LENGTH = 4;
-export const MAX_HUNTERS = 3;
-/** How many take turns hunting each round. 0 picks a number to suit the group. */
-export type HunterSetting = 0 | 1 | 2 | 3;
+export const PASSWORD_LENGTH = 64;
+export const MAX_HUNTERS = 6;
+
+/** What the host decides about the next round. */
+export interface Settings {
+  /** Hunters chosen at random each round. 0 picks a number to suit the group. */
+  hunters: number;
+  /** How many times each task is on every deer's list. */
+  plan: Plan;
+  /** Actions the team needs for each deer player. */
+  goal: number;
+}
 
 export type Use = 'use' | 'headbutt' | 'look';
 
 export type ClientMessage =
-  | { type: 'create'; name: string }
+  | { type: 'create'; name: string; password?: string }
   | { type: 'join'; code: string; name: string; token?: string }
-  | { type: 'role'; role: Role }
+  /** The host switches one player between hunter and deer. */
+  | { type: 'pick'; player: number }
+  /** The host goes back to a random choice of hunters, and draws again. */
+  | { type: 'shuffle' }
   | { type: 'start' }
   | {
       type: 'input';
@@ -37,8 +50,10 @@ export type ClientMessage =
       /** The round time that was on screen when the shot was fired. */
       at: number;
     }
-  | { type: 'settings'; rotate: boolean; hunters: HunterSetting }
+  | ({ type: 'settings' } & Settings)
   | { type: 'reset-scores' }
+  /** Says "still here", so a web host does not put an idle lobby to sleep. */
+  | { type: 'ping' }
   | { type: 'leave' };
 
 export interface PlayerInfo extends Standing {
@@ -94,9 +109,9 @@ export type ServerMessage =
       players: PlayerInfo[];
       host: number;
       playing: boolean;
-      /** Whether hunters are chosen in turn rather than by the players. */
-      rotate: boolean;
-      hunters: HunterSetting;
+      settings: Settings;
+      /** Whether the host chose the hunters for the next round. */
+      picked: boolean;
       /** Rounds that have counted towards the scores. */
       rounds: number;
       /** People with a score who are no longer in the room. */
@@ -108,6 +123,10 @@ export type ServerMessage =
       /** Which of the characters is yours. */
       you: number;
       role: Role;
+      /** The deer's missions for this round. */
+      plan: Plan;
+      /** Names of the hunting players, by character. Deer are never named. */
+      names: (string | null)[];
     }
   | {
       type: 'state';
@@ -157,10 +176,26 @@ export type ServerMessage =
       target: number;
       results: Result[];
     }
+  | { type: 'unlocked' }
   | { type: 'error'; message: string; fatal: boolean };
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+
+const whole = (value: unknown, most: number): value is number =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= most;
+
+function parsePlan(value: unknown): Plan | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const given = value as Record<string, unknown>;
+  const plan = { berries: 0, meadow: 0, scratch: 0, pond: 0 };
+  for (const kind of KINDS) {
+    const times = given[kind];
+    if (!whole(times, MAX_TASK)) return null;
+    plan[kind] = times;
+  }
+  return planActions(plan) > 0 ? plan : null;
+}
 
 export function cleanName(name: string): string {
   const printable = name.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
@@ -173,25 +208,36 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
   const m = data as Record<string, unknown>;
   switch (m.type) {
     case 'create':
-      return typeof m.name === 'string' ? { type: 'create', name: cleanName(m.name) } : null;
+      if (typeof m.name !== 'string') return null;
+      return {
+        type: 'create',
+        name: cleanName(m.name),
+        password: typeof m.password === 'string' ? m.password.slice(0, PASSWORD_LENGTH) : undefined,
+      };
     case 'join':
       if (typeof m.name !== 'string' || typeof m.code !== 'string') return null;
       return {
         type: 'join',
         name: cleanName(m.name),
-        code: m.code.trim().toUpperCase().slice(0, CODE_LENGTH),
+        // Longer than a room code, so that a host code fits.
+        code: m.code.trim().toUpperCase().slice(0, PASSWORD_LENGTH),
         token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
       };
-    case 'role':
-      return m.role === 'deer' || m.role === 'hunter' ? { type: 'role', role: m.role } : null;
+    case 'pick':
+      return Number.isInteger(m.player) ? { type: 'pick', player: m.player as number } : null;
     case 'start':
     case 'leave':
+    case 'ping':
+    case 'shuffle':
     case 'reset-scores':
       return { type: m.type };
-    case 'settings':
-      if (typeof m.rotate !== 'boolean') return null;
-      if (m.hunters !== 0 && m.hunters !== 1 && m.hunters !== 2 && m.hunters !== 3) return null;
-      return { type: 'settings', rotate: m.rotate, hunters: m.hunters };
+    case 'settings': {
+      const plan = parsePlan(m.plan);
+      if (!plan || !whole(m.hunters, MAX_HUNTERS) || !Number.isInteger(m.goal)) return null;
+      // The goal for each deer cannot be more than one deer's list.
+      const goal = Math.max(1, Math.min(m.goal as number, planActions(plan)));
+      return { type: 'settings', hunters: m.hunters, plan, goal };
+    }
     case 'shoot':
       if (!finite(m.yaw) || !finite(m.pitch) || !finite(m.at)) return null;
       return { type: 'shoot', yaw: m.yaw, pitch: Math.max(-1.55, Math.min(1.55, m.pitch)), at: m.at };

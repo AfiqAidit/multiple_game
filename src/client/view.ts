@@ -4,6 +4,7 @@ import type { Look, Role } from '../forest/game';
 import type { Forest, Obstacle, Spot } from '../forest/layout';
 import { Figure } from '../forest/render/actors';
 import { treeFade, type Assets } from '../forest/render/assets';
+import { nameLabel } from '../forest/render/label';
 import { createMarkers } from '../forest/render/markers';
 import { buildWorld } from '../forest/render/scenery';
 import type { Vector } from '../net/protocol';
@@ -12,6 +13,8 @@ import { createEffects } from './effects';
 
 const CAMERA_DISTANCE = 6;
 const HUNTER_EYE = 1.65;
+/** How high above the ground a hunter's name floats. */
+const LABEL_HEIGHT = 2.3;
 
 /** How far the third-person camera can sit back before a trunk or rock blocks the view. */
 function clearDistance(obstacles: Obstacle[], from: THREE.Vector3, back: THREE.Vector3): number {
@@ -93,12 +96,16 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
   let recoil = 0;
   const rest = held.position.clone();
 
-  let cast: { figures: Figure[]; you: number; role: Role } | null = null;
+  let cast: { figures: Figure[]; labels: Map<number, THREE.Sprite>; you: number; role: Role } | null = null;
   const pivot = new THREE.Vector3();
   const back = new THREE.Vector3();
 
   const clear = () => {
     for (const figure of cast?.figures ?? []) world.scene.remove(figure.root);
+    for (const label of cast?.labels.values() ?? []) {
+      label.material.map?.dispose();
+      label.material.dispose();
+    }
     cast = null;
     effects.clear();
   };
@@ -110,8 +117,9 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
     setQuality,
 
     /** Puts the characters for a new round into the forest. */
-    populate(looks: Look[], you: number, role: Role): void {
+    populate(looks: Look[], you: number, role: Role, names: (string | null)[] = []): void {
       clear();
+      const labels = new Map<number, THREE.Sprite>();
       const figures = looks.map((look) => {
         const figure = new Figure(look, assets);
         // Hidden until the first update says where it is.
@@ -119,7 +127,15 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
         world.scene.add(figure.root);
         return figure;
       });
-      cast = { figures, you, role };
+      figures.forEach((figure, i) => {
+        const name = names[i];
+        if (!name) return;
+        const label = nameLabel(name);
+        label.position.y = LABEL_HEIGHT;
+        figure.root.add(label);
+        labels.set(i, label);
+      });
+      cast = { figures, labels, you, role };
     },
 
     /** Marks the moment a hunter is knocked down. */
@@ -169,6 +185,9 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
           figure.root.position.set(pose.x, 0, pose.z);
           figure.root.rotation.y = pose.heading;
           figure.update(dt, pose);
+          // The name follows a hunter who has been knocked down.
+          const label = active.labels.get(i);
+          if (label) label.position.y = pose.down ? 0.9 : LABEL_HEIGHT;
         });
         const mine = active.poses[active.you];
         camera.rotation.set(pitch, yaw, 0, 'YXZ');

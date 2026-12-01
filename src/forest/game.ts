@@ -60,7 +60,9 @@ export function createGame({ roles, npcHunters = 0, seed = 7 }: Setup): Game {
   // starting point separates them from the computer deer.
   const free = [...herd];
   let hunterCount = 0;
-  const hunter = () => actor('hunter', START.x + (hunterCount++ - 1) * 1.6, START.z);
+  // Hunters stand side by side around the start.
+  const hunting = roles.filter((role) => role === 'hunter').length + npcHunters;
+  const hunter = () => actor('hunter', START.x + (hunterCount++ - (hunting - 1) / 2) * 1.5, START.z);
   const hunters: Actor[] = [];
   const seats = roles.map((role) => {
     let chosen: Actor;
