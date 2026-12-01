@@ -2,7 +2,7 @@
 import { ACTIONS } from '../forest/missions';
 import { SOCKET_PATH, type ClientMessage, type ServerMessage } from '../net/protocol';
 import { Room } from '../net/room';
-import { TICK } from '../sim/constants';
+import { TICK } from '../net/tick';
 
 export interface Connection {
   send(message: ClientMessage): void;

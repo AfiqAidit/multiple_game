@@ -1,5 +1,5 @@
 {
-  "name": "office-prop-hunt",
+  "name": "antler-and-arrow",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.187.0",
     "ws": "^8.23.1"
   },

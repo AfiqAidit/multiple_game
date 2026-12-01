@@ -315,20 +315,11 @@ npm run build
 | `public/assets/` | 3D models. See [CREDITS.md](public/assets/CREDITS.md) |
 | `tests/` | Automated checks |
 
-## Earlier physics test
-
-The first prototype (an office with jumping, crouching and loose objects) is
-still available while `npm run dev` is running, at
-http://localhost:5173/office.html. Its code is in `src/main.ts`, `src/sim/` and
-`src/render/`. The forest game reuses only its input handling and tick rate.
-The `npm run host` build leaves it out.
-
 ## Credits
 
 3D models by [Quaternius](https://quaternius.com) and
 [Kay Lousberg](https://www.kaylousberg.com), released under CC0. The game does
 not use files from Oh Deer or any other commercial game.
 
-Libraries: [three.js](https://threejs.org) (MIT),
-[ws](https://github.com/websockets/ws) (MIT) and, in the physics test,
-[Rapier](https://rapier.rs) (Apache-2.0).
+Libraries: [three.js](https://threejs.org) (MIT) and
+[ws](https://github.com/websockets/ws) (MIT).

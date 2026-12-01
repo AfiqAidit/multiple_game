@@ -7,7 +7,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Hub } from '../net/hub';
 import { SOCKET_PATH } from '../net/protocol';
-import { TICK } from '../sim/constants';
+import { TICK } from '../net/tick';
 
 /** Skip updates for a connection that has this many bytes still waiting. */
 const BACKLOG_LIMIT = 256 * 1024;

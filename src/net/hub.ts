@@ -1,5 +1,5 @@
 // Keeps the list of rooms and routes each connection to its room.
-import { TICK } from '../sim/constants';
+import { TICK } from './tick';
 import { CODE_LENGTH, parseClientMessage } from './protocol';
 import { Room, type Client, type RoomOptions } from './room';
 

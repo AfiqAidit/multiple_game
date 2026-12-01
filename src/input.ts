@@ -1,4 +1,13 @@
-import type { Command } from './sim/player';
+/** What the movement keys and view are asking for. */
+export interface Command {
+  /** -1 (back) to 1 (forward). */
+  forward: number;
+  /** -1 (left) to 1 (right). */
+  right: number;
+  /** View direction in radians. 0 looks towards -Z. */
+  yaw: number;
+  run: boolean;
+}
 
 const SENSITIVITY = 0.0022;
 const MAX_PITCH = Math.PI / 2 - 0.02;
@@ -9,7 +18,6 @@ export class Input {
   playing = false;
 
   private readonly held = new Set<string>();
-  private jumpQueued = false;
 
   constructor(
     private readonly surface: HTMLElement,
@@ -23,7 +31,6 @@ export class Input {
       event.preventDefault();
       if (event.repeat) return;
       this.held.add(event.code);
-      if (event.code === 'Space') this.jumpQueued = true;
       onKey(event.code);
     });
     addEventListener('keyup', (event) => this.held.delete(event.code));
@@ -58,18 +65,14 @@ export class Input {
     return this.held.has(code);
   }
 
-  /** The command for the next simulation tick. */
+  /** What is being asked for right now. */
   command(): Command {
     const axis = (positive: string[], negative: string[]) =>
       Number(positive.some((k) => this.held.has(k))) - Number(negative.some((k) => this.held.has(k)));
-    const jump = this.jumpQueued;
-    this.jumpQueued = false;
     return {
       forward: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
       right: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
       yaw: this.yaw,
-      jump,
-      crouch: this.held.has('KeyC'),
       run: this.held.has('ShiftLeft') || this.held.has('ShiftRight'),
     };
   }
@@ -88,7 +91,6 @@ export class Input {
     if (this.playing === playing) return;
     this.playing = playing;
     this.held.clear();
-    this.jumpQueued = false;
     if (!playing && this.locked) document.exitPointerLock();
     this.onPlayingChange(playing);
   }

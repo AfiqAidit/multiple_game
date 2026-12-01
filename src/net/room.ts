@@ -16,7 +16,7 @@ import {
 } from '../forest/missions';
 import { DURATION, FLEEING, keepClear, STAND, turnBetween, headingTowards, type Intent } from '../forest/mover';
 import { direction, EYE_HEIGHT, traceShot, type Point, type Target } from '../forest/shooting';
-import { TICK } from '../sim/constants';
+import { TICK } from './tick';
 import {
   ACTIVITIES,
   DOWN,
