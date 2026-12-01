@@ -1,0 +1,211 @@
+// Messages between a player's browser and the room running the round. Nothing
+// sent to players says which deer are people, so looking at the network traffic
+// does not help a hunter.
+import type { Look, Role } from '../forest/game';
+import type { Activity } from '../forest/layout';
+import type { Standing } from './scores';
+
+/** Path of the game connection on the web server. */
+export const SOCKET_PATH = '/play';
+export const NAME_LENGTH = 16;
+export const CODE_LENGTH = 4;
+export const MAX_HUNTERS = 3;
+/** How many take turns hunting each round. 0 picks a number to suit the group. */
+export type HunterSetting = 0 | 1 | 2 | 3;
+
+export type Use = 'use' | 'headbutt' | 'look';
+
+export type ClientMessage =
+  | { type: 'create'; name: string }
+  | { type: 'join'; code: string; name: string; token?: string }
+  | { type: 'role'; role: Role }
+  | { type: 'start' }
+  | {
+      type: 'input';
+      /** Desired direction on the ground. */
+      x: number;
+      z: number;
+      run: boolean;
+      /** Where a hunter is looking. */
+      face?: number;
+      use?: Use;
+    }
+  | {
+      type: 'shoot';
+      yaw: number;
+      pitch: number;
+      /** The round time that was on screen when the shot was fired. */
+      at: number;
+    }
+  | { type: 'settings'; rotate: boolean; hunters: HunterSetting }
+  | { type: 'reset-scores' }
+  | { type: 'leave' };
+
+export interface PlayerInfo extends Standing {
+  id: number;
+  name: string;
+  /** The role in the next round, or the one being played. */
+  role: Role;
+  connected: boolean;
+}
+
+export const ACTIVITIES: (Activity | null)[] = [null, 'graze', 'drink', 'rub', 'look', 'headbutt'];
+
+/** The activity number of a character that has been shot. */
+export const DOWN = -1;
+
+/** x, z, heading, speed, index into ACTIVITIES or DOWN. */
+export type ActorState = [number, number, number, number, number];
+
+export interface Result {
+  name: string;
+  role: Role;
+  /** Mission actions a deer finished. */
+  done: number;
+  /** Whether a deer was shot, or a hunter knocked down. */
+  caught: boolean;
+  /** Deer players a hunter shot. */
+  catches: number;
+  /** Points earned this round. */
+  points: number;
+}
+
+/**
+ * How a round ended. Deer win with `complete`, `hunted-down` or `hunters-left`.
+ * Hunters win with `caught`, `survived` or `time`. `out-of-bolts` ends a
+ * practice round with no deer players. Nobody wins `abandoned`.
+ */
+export type EndReason =
+  | 'complete'
+  | 'hunted-down'
+  | 'hunters-left'
+  | 'caught'
+  | 'survived'
+  | 'time'
+  | 'out-of-bolts'
+  | 'abandoned';
+
+export type Vector = [number, number, number];
+
+export type ServerMessage =
+  | { type: 'joined'; code: string; you: number; token: string; addresses: string[] }
+  | {
+      type: 'lobby';
+      players: PlayerInfo[];
+      host: number;
+      playing: boolean;
+      /** Whether hunters are chosen in turn rather than by the players. */
+      rotate: boolean;
+      hunters: HunterSetting;
+      /** Rounds that have counted towards the scores. */
+      rounds: number;
+      /** People with a score who are no longer in the room. */
+      away: (Standing & { name: string })[];
+    }
+  | {
+      type: 'start';
+      looks: Look[];
+      /** Which of the characters is yours. */
+      you: number;
+      role: Role;
+    }
+  | {
+      type: 'state';
+      /** Seconds since the round began. */
+      time: number;
+      left: number;
+      actors: ActorState[];
+      team: { done: number; target: number };
+      /**
+       * Whether any hunter can still shoot. Deer are not told how many bolts are
+       * left. Absent when no player is hunting.
+       */
+      armed?: boolean;
+      /** Seconds hunters still have to survive the deer's charge, or 0 before it starts. */
+      chase: number;
+      /** Seconds until hunters may start shooting. */
+      headStart: number;
+      /** Only sent to deer: their own progress, as spot numbers for each task. */
+      deer?: { places: number[][]; activityLeft: number; caught: boolean };
+      /** Only sent to hunters: their own crossbow, and whether they were knocked down. */
+      hunter?: { bolts: number; reload: number; down: boolean };
+    }
+  | {
+      /** A deer player knocked a hunter down. */
+      type: 'tackle';
+      hunter: string;
+      by: string;
+      /** Where the hunter was struck. */
+      at: Vector;
+    }
+  | {
+      type: 'shot';
+      /** Name of the hunter, and which character they are. */
+      by: string;
+      shooter: number;
+      from: Vector;
+      to: Vector;
+      /** `deer` means a computer deer was shot. */
+      outcome: 'caught' | 'deer' | 'miss';
+      /** Who was caught. */
+      victim?: string;
+    }
+  | {
+      type: 'end';
+      reason: EndReason;
+      done: number;
+      target: number;
+      results: Result[];
+    }
+  | { type: 'error'; message: string; fatal: boolean };
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+
+export function cleanName(name: string): string {
+  const printable = name.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
+  return [...printable].slice(0, NAME_LENGTH).join('').trim() || 'Player';
+}
+
+/** Checks an untrusted message from a browser. Returns null if it is not valid. */
+export function parseClientMessage(data: unknown): ClientMessage | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const m = data as Record<string, unknown>;
+  switch (m.type) {
+    case 'create':
+      return typeof m.name === 'string' ? { type: 'create', name: cleanName(m.name) } : null;
+    case 'join':
+      if (typeof m.name !== 'string' || typeof m.code !== 'string') return null;
+      return {
+        type: 'join',
+        name: cleanName(m.name),
+        code: m.code.trim().toUpperCase().slice(0, CODE_LENGTH),
+        token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
+      };
+    case 'role':
+      return m.role === 'deer' || m.role === 'hunter' ? { type: 'role', role: m.role } : null;
+    case 'start':
+    case 'leave':
+    case 'reset-scores':
+      return { type: m.type };
+    case 'settings':
+      if (typeof m.rotate !== 'boolean') return null;
+      if (m.hunters !== 0 && m.hunters !== 1 && m.hunters !== 2 && m.hunters !== 3) return null;
+      return { type: 'settings', rotate: m.rotate, hunters: m.hunters };
+    case 'shoot':
+      if (!finite(m.yaw) || !finite(m.pitch) || !finite(m.at)) return null;
+      return { type: 'shoot', yaw: m.yaw, pitch: Math.max(-1.55, Math.min(1.55, m.pitch)), at: m.at };
+    case 'input':
+      if (!finite(m.x) || !finite(m.z)) return null;
+      return {
+        type: 'input',
+        x: clamp(m.x),
+        z: clamp(m.z),
+        run: m.run === true,
+        face: finite(m.face) ? m.face : undefined,
+        use: m.use === 'use' || m.use === 'headbutt' || m.use === 'look' ? m.use : undefined,
+      };
+    default:
+      return null;
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "office-prop-hunt",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "host": "npm run build && node dist-server/main.js",
+    "build": "tsc --noEmit && vite build && vite build --ssr src/server/main.ts --outDir dist-server",
+    "preview": "node dist-server/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "~5.9",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

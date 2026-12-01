@@ -1,0 +1,523 @@
+// The player's side of the game: sends what you press to the room, and draws what
+// the room says is happening.
+import { createDirector, endCues, shotCues, type Listener as Ear } from '../audio/director';
+import { connectOnline, connectPractice, type Connection, type Listener } from '../client/connection';
+import { renderMenu, showError, type Ending, type Joined, type Lobby } from '../client/menu';
+import { bindGraphics, createSlowWatch } from '../client/graphicsSettings';
+import { createSound } from '../client/soundSettings';
+import { createView } from '../client/view';
+import { Input } from '../input';
+import {
+  CODE_LENGTH,
+  type ClientMessage,
+  type HunterSetting,
+  type ServerMessage,
+  type Use,
+} from '../net/protocol';
+import { Timeline, type Pose } from '../net/timeline';
+import '../style.css';
+import type { Look, Role } from './game';
+import { createHud, MISSION_NAMES } from './hud';
+import { createForest, PLAY_RADIUS } from './layout';
+import { actionsDone, createMissions, openSpots, type Mission } from './missions';
+import { promptFor } from './prompt';
+import { loadAssets } from './render/assets';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Keeps your place if the page is refreshed. Separate for every browser tab. */
+const SESSION = 'antler-room';
+const NAME = 'antler-name';
+const RETRIES = 8;
+/** Said once, to someone who is now out of the round. */
+const WATCH_HINT = ' Fly around with W A S D.';
+
+interface Round {
+  you: number;
+  role: Role;
+  looks: Look[];
+  missions: Mission[];
+  timeline: Timeline;
+  state: Extract<ServerMessage, { type: 'state' }> | null;
+  /** Whether the camera has been turned to face the same way as your character. */
+  aimed: boolean;
+  /** Set once you are caught: where your free camera is. */
+  watching?: { x: number; y: number; z: number };
+}
+
+/** Browser storage can be blocked, and the game works without it. */
+const storage = {
+  read(store: 'sessionStorage' | 'localStorage', key: string): string | null {
+    try {
+      return window[store].getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write(store: 'sessionStorage' | 'localStorage', key: string, value: string | null): void {
+    try {
+      if (value === null) window[store].removeItem(key);
+      else window[store].setItem(key, value);
+    } catch {
+      // Nothing to do: the setting is only a convenience.
+    }
+  },
+};
+
+async function main() {
+  const loading = $('loading');
+  const assets = await loadAssets((done, total) => (loading.textContent = `Loading ${done} of ${total}…`));
+  const forest = createForest();
+  const view = createView($('game'), forest, assets);
+  const graphics = bindGraphics(view.setQuality);
+  const struggling = createSlowWatch();
+  const hud = createHud(forest);
+  const sound = createSound();
+  const director = createDirector();
+  /** Whether the final chase has been announced. */
+  let chasing = false;
+  /** Where sounds are heard from: your character, or your camera once caught. */
+  let ear: Ear = { x: 0, z: 0, yaw: 0 };
+
+  let connection: Connection | null = null;
+  let joined: Joined | null = null;
+  let lobby: Lobby | null = null;
+  let ending: Ending | null = null;
+  let round: Round | null = null;
+  let practice = false;
+  let retries = 0;
+  let retryTimer = 0;
+  let use: Use | undefined;
+  let sent = '';
+  let sentAt = 0;
+
+  const refresh = () =>
+    renderMenu({ joined, lobby, ending, practice, role: round?.role ?? null, playing: input.playing });
+
+  const input: Input = new Input(
+    view.canvas,
+    (code) => {
+      if (code === 'KeyM') hud.toast(sound.toggle() ? 'Sound on' : 'Sound off', 'warn');
+      if (code === 'Tab') hud.fold();
+      if (round?.role === 'hunter' && code === 'Space') shoot();
+      if (round?.role !== 'deer') return;
+      if (code === 'KeyE') use = 'use';
+      if (code === 'KeyF') use = 'headbutt';
+      if (code === 'KeyQ') use = 'look';
+    },
+    (playing) => {
+      if (!playing) $('enter').textContent = 'Back to the game';
+      refresh();
+    },
+  );
+
+  /** Asks the room to fire. The room decides whether it was allowed and what it hit. */
+  const shoot = () => {
+    const state = round?.state;
+    if (!round || !state?.hunter || !input.playing) return;
+    if (state.headStart > 0 || state.chase > 0 || state.hunter.bolts === 0 || state.hunter.reload > 0) return;
+    connection?.send({ type: 'shoot', yaw: input.yaw, pitch: input.pitch, at: round.timeline.time });
+  };
+  view.canvas.addEventListener('mousedown', (event) => {
+    // The click that captures the mouse must not also fire.
+    if (event.button === 0 && input.locked) shoot();
+  });
+
+  const endRound = () => {
+    round = null;
+    use = undefined;
+    view.clear();
+    hud.hide();
+    $('prompt').hidden = true;
+    input.stop();
+  };
+
+  /** Leaves any room and goes back to the first screen. */
+  const reset = (message = '') => {
+    clearTimeout(retryTimer);
+    connection?.close();
+    connection = null;
+    joined = lobby = ending = null;
+    practice = false;
+    retries = 0;
+    endRound();
+    storage.write('sessionStorage', SESSION, null);
+    showError(message);
+    refresh();
+  };
+
+  const disarmReset = () => {
+    delete $('reset-scores').dataset.armed;
+    $('reset-scores').textContent = 'Reset scores';
+  };
+
+  /** Your name as the room knows it, which may have a number added. */
+  const myName = () => lobby?.players.find((p) => p.id === joined?.you)?.name;
+
+  const listener: Listener = {
+    message(message) {
+      if (message.type === 'joined') {
+        joined = message;
+        retries = 0;
+        showError('');
+        // Any round in progress is sent again straight after this.
+        endRound();
+        if (!practice) {
+          const place = { code: message.code, token: message.token };
+          storage.write('sessionStorage', SESSION, JSON.stringify(place));
+        }
+      } else if (message.type === 'lobby') {
+        lobby = message;
+        disarmReset();
+      } else if (message.type === 'start') {
+        ending = null;
+        director.reset();
+        chasing = false;
+        round = {
+          you: message.you,
+          role: message.role,
+          looks: message.looks,
+          missions: message.role === 'deer' ? createMissions() : [],
+          timeline: new Timeline(),
+          state: null,
+          aimed: false,
+        };
+        view.populate(message.looks, message.you, message.role);
+        hud.show(round.missions);
+        $('enter').textContent =
+          message.role === 'deer' ? 'Enter the forest as a deer' : 'Enter the forest as a hunter';
+      } else if (message.type === 'state') {
+        if (!round) return;
+        const first = round.state === null;
+        round.state = message;
+        round.timeline.push(message.time, message.actors);
+        message.deer?.places.forEach((places, i) => {
+          const mission = round!.missions[i];
+          // No message for work already done before reconnecting.
+          if (places.length > mission.places.length && !first) {
+            hud.toast(`${MISSION_NAMES[mission.kind]}: ${places.length}/${mission.need}`);
+          }
+          mission.places = places;
+        });
+        if (message.chase > 0 && !chasing) {
+          chasing = true;
+          hud.toast(
+            round.role === 'hunter' ? 'Out of bolts! Survive for 1 minute.' : 'The hunters are out of bolts. Hunt them!',
+            'alert',
+          );
+        }
+        return;
+      } else if (message.type === 'shot') {
+        if (!round) return;
+        const mine = round.role === 'hunter' && message.shooter === round.you;
+        view.shot(message.from, message.to, message.outcome, mine);
+        // Deer playing on are only told about catches, so they cannot count bolts from the screen.
+        const detailed = round.role === 'hunter' || round.watching !== undefined;
+        sound.play(shotCues(message, ear, mine, detailed));
+        if (!detailed && message.outcome !== 'caught') return;
+        const who = mine ? 'You' : message.by;
+        const caughtMe = message.victim === myName();
+        const victim = caughtMe ? 'you' : message.victim;
+        hud.toast(
+          message.outcome === 'caught'
+            ? `${who} caught ${victim}!${caughtMe ? WATCH_HINT : ''}`
+            : message.outcome === 'deer'
+              ? `${who} shot an ordinary deer`
+              : `${who} missed`,
+          message.outcome === 'caught' ? 'alert' : 'warn',
+        );
+        return;
+      } else if (message.type === 'tackle') {
+        if (!round) return;
+        view.impact(message.at);
+        const me = myName();
+        const victim = message.hunter === me ? 'you' : message.hunter;
+        const hint = message.hunter === me ? WATCH_HINT : '';
+        hud.toast(`${message.by === me ? 'You' : message.by} knocked down ${victim}!${hint}`, 'alert');
+        sound.play([{ sound: 'caught', gain: 0.6, pan: 0 }]);
+        return;
+      } else if (message.type === 'end') {
+        ending = message;
+        // A hunter practising alone neither wins nor loses.
+        if (round && !(practice && message.target === 0)) sound.play(endCues(message.reason, round.role));
+        endRound();
+      } else if (message.type === 'error') {
+        if (message.fatal) return reset(message.message);
+        showError(message.message);
+        return;
+      }
+      refresh();
+    },
+
+    lost() {
+      const saved = storage.read('sessionStorage', SESSION);
+      if (!saved || retries >= RETRIES) return reset('The connection to the host was lost.');
+      retries++;
+      input.stop();
+      showError('Connection lost. Reconnecting…');
+      retryTimer = window.setTimeout(() => rejoin(saved), 2000);
+    },
+  };
+
+  const playerName = () => {
+    const name = $<HTMLInputElement>('name').value.trim();
+    if (name) storage.write('localStorage', NAME, name);
+    return name || 'Player';
+  };
+
+  const open = (hello: ClientMessage) => {
+    connection?.close();
+    practice = false;
+    connection = connectOnline(hello, listener);
+  };
+
+  function rejoin(saved: string) {
+    try {
+      const { code, token } = JSON.parse(saved) as { code: string; token: string };
+      open({ type: 'join', code, token, name: playerName() });
+    } catch {
+      reset();
+    }
+  }
+
+  const rehearse = (role: Role, chase = false) => {
+    reset();
+    practice = true;
+    connection = connectPractice(playerName(), role, listener, chase);
+  };
+
+  const click = (id: string, action: () => void) =>
+    $(id).addEventListener('click', () => {
+      $(id).blur();
+      action();
+    });
+
+  click('create', () => {
+    showError('');
+    open({ type: 'create', name: playerName() });
+  });
+  $('join-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = $<HTMLInputElement>('code').value.trim();
+    if (code.length !== CODE_LENGTH) return showError(`The room code has ${CODE_LENGTH} letters or numbers.`);
+    showError('');
+    open({ type: 'join', code, name: playerName() });
+  });
+  click('practice-deer', () => rehearse('deer'));
+  click('practice-hunter', () => rehearse('hunter'));
+  click('practice-chase', () => rehearse('deer', true));
+  click('be-deer', () => connection?.send({ type: 'role', role: 'deer' }));
+  click('be-hunter', () => connection?.send({ type: 'role', role: 'hunter' }));
+  click('start', () => {
+    showError('');
+    connection?.send({ type: 'start' });
+  });
+  click('enter', () => input.start());
+  click('fold', () => hud.fold());
+
+  const changeSettings = () => {
+    const hunters = Number($<HTMLSelectElement>('hunter-count').value) as HunterSetting;
+    connection?.send({ type: 'settings', rotate: $<HTMLInputElement>('rotate').checked, hunters });
+  };
+  $('rotate').addEventListener('change', changeSettings);
+  $('hunter-count').addEventListener('change', changeSettings);
+  // Scores cannot be brought back, so resetting takes a second click.
+  click('reset-scores', () => {
+    const button = $('reset-scores');
+    if (button.dataset.armed) {
+      connection?.send({ type: 'reset-scores' });
+      disarmReset();
+    } else {
+      button.dataset.armed = 'yes';
+      button.textContent = 'Click again to erase all scores';
+    }
+  });
+  for (const id of ['leave', 'quit']) {
+    click(id, () => {
+      connection?.send({ type: 'leave' });
+      reset();
+    });
+  }
+
+  $<HTMLInputElement>('name').value = storage.read('localStorage', NAME) ?? '';
+  $<HTMLInputElement>('code').value = new URLSearchParams(location.search).get('room') ?? '';
+  loading.hidden = true;
+  $('app').hidden = false;
+  refresh();
+  const saved = storage.read('sessionStorage', SESSION);
+  if (saved) rejoin(saved);
+
+  /** Sends your controls when they change, and now and then so the room knows you are there. */
+  const sendInput = (now: number) => {
+    if (!round || !connection) return;
+    const { forward, right, run, yaw } = input.command();
+    // Someone watching flies a camera of their own and sends nothing.
+    const active = input.playing && !round.watching;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    const controls = {
+      type: 'input' as const,
+      x: active ? Math.round((-sin * forward + cos * right) * 100) / 100 : 0,
+      z: active ? Math.round((-cos * forward - sin * right) * 100) / 100 : 0,
+      run: active && run,
+      face: round.role === 'hunter' ? Math.round(yaw * 100) / 100 : undefined,
+    };
+    const text = JSON.stringify(controls);
+    const due = (text !== sent && now - sentAt >= 30) || now - sentAt >= 150;
+    if (!use && !due) return;
+    connection.send({ ...controls, use });
+    use = undefined;
+    sent = text;
+    sentAt = now;
+  };
+
+  let last = performance.now();
+  view.renderer.setAnimationLoop((now: number) => {
+    const dt = Math.min(Math.max(now - last, 0) / 1000, 0.25);
+    last = now;
+    // Offered once, and only while someone is actually playing.
+    if (round && input.playing && !graphics.low && struggling(dt)) {
+      hud.toast('Running slowly? Press Esc and turn on Low graphics.', 'warn');
+    }
+    sendInput(now);
+
+    const poses: Pose[] | null = round?.timeline.advance(dt) ?? null;
+    const mine = round && poses ? poses[round.you] : undefined;
+    if (round && mine && !round.aimed) {
+      input.yaw = mine.heading;
+      input.pitch = round.role === 'deer' ? -0.25 : 0;
+      round.aimed = true;
+    }
+
+    const caught = (round?.state?.deer?.caught || round?.state?.hunter?.down) ?? false;
+    if (round && mine && caught) {
+      // Start above and behind where you fell.
+      if (!round.watching) {
+        round.watching = { x: mine.x + Math.sin(input.yaw) * 6, y: 5, z: mine.z + Math.cos(input.yaw) * 6 };
+        // Look down at where you fell.
+        input.pitch = -0.5;
+      }
+      fly(round.watching, dt);
+    }
+    const watching = round?.watching;
+    const deer = round?.role === 'deer' && !watching ? mine : undefined;
+    view.draw({
+      time: now / 1000,
+      dt,
+      poses,
+      yaw: input.yaw,
+      pitch: input.pitch,
+      wanted: new Set(
+        deer && !round!.state?.chase ? round!.missions.flatMap((m) => openSpots(forest, m)) : [],
+      ),
+      watching,
+    });
+
+    const state = round?.state;
+    const hunter = state?.hunter;
+    const heardAt = watching ?? mine;
+    if (round && state && poses && heardAt) {
+      ear = { x: heardAt.x, z: heardAt.z, yaw: input.yaw };
+      sound.play(
+        director.frame(
+          {
+            time: state.time,
+            left: state.left,
+            headStart: state.headStart,
+            armed: state.armed ?? false,
+            chase: state.chase,
+            poses,
+            looks: round.looks,
+            you: round.you,
+            role: round.role,
+            watching: watching !== undefined,
+            crossbow: hunter,
+            missionsDone: actionsDone(round.missions),
+            listener: ear,
+            headphones: sound.settings.headphones,
+          },
+          dt,
+        ),
+      );
+      sound.ambience(ear, dt);
+    } else {
+      sound.ambience(null, dt);
+    }
+    $('crosshair').hidden = round?.role !== 'hunter' || !input.playing;
+    $('crosshair').classList.toggle(
+      'waiting',
+      !hunter || state!.headStart > 0 || state!.chase > 0 || hunter.reload > 0 || hunter.bolts === 0,
+    );
+    if (!state || !mine) {
+      $('prompt').hidden = true;
+      return;
+    }
+
+    hud.update({
+      team: state.team,
+      timeLeft: state.left,
+      armed: state.armed,
+      chase: state.chase,
+      crossbow: hunter?.bolts,
+      deer: deer && { ...deer, yaw: input.yaw, activityLeft: state.deer?.activityLeft ?? 0 },
+    });
+    const hint =
+      watching || !poses
+        ? null
+        : promptFor(forest, {
+            headStart: state.headStart,
+            chase: state.chase,
+            deer: deer && { x: deer.x, z: deer.z, busy: deer.activity !== null },
+            missions: round!.missions,
+            hunters: poses.filter((pose, i) => round!.looks[i] === 'hunter' && !pose.down),
+          });
+    $('prompt').hidden = !hint;
+    if (hint) {
+      write('prompt-key', hint.key ?? '');
+      write('prompt-text', hint.text);
+      write('prompt-note', hint.note ?? '');
+    }
+  });
+
+  /** Changes text only when it differs, so screen readers are not repeated to. */
+  function write(id: string, text: string): void {
+    if ($(id).textContent !== text) $(id).textContent = text;
+  }
+
+  /** Moves a watcher's camera, in the direction they are looking. */
+  function fly(camera: { x: number; y: number; z: number }, dt: number): void {
+    if (!input.playing) return;
+    const held = (...codes: string[]) => codes.some((code) => input.holding(code));
+    const forward = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
+    const right = Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft'));
+    const up = Number(held('Space')) - Number(held('KeyC'));
+    const step = (held('ShiftLeft', 'ShiftRight') ? 18 : 8) * dt;
+    camera.x += (-Math.sin(input.yaw) * forward + Math.cos(input.yaw) * right) * step;
+    camera.z += (-Math.cos(input.yaw) * forward - Math.sin(input.yaw) * right) * step;
+    camera.y = Math.max(1, Math.min(camera.y + up * step, 22));
+    const out = Math.hypot(camera.x, camera.z);
+    if (out > PLAY_RADIUS) {
+      camera.x *= PLAY_RADIUS / out;
+      camera.z *= PLAY_RADIUS / out;
+    }
+  }
+
+  // Lets automated checks inspect the game during development.
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      forest: {
+        input,
+        sound,
+        view,
+        get round() {
+          return round;
+        },
+      },
+    });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  $('loading').textContent = 'Could not start. Check that hardware graphics (WebGL) is on.';
+});
