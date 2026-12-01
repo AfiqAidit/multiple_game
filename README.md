@@ -30,7 +30,8 @@ The window prints two addresses. The host opens http://localhost:4000. Everyone
 else opens the address shown after "For other players". Then:
 
 1. The host types the host code (`afiq`) in the **Room code** box and clicks
-   **Join**. **Create a room** and the practice buttons appear.
+   **Join**. **Create a room** and the practice buttons appear. Doing the same
+   again hides them.
 2. The host enters a name and clicks **Create a room**.
 3. Others enter their name and the 4-character room code, then click **Join**.
 4. The host sets hunters and missions if wanted, clicks **Start round**, and
@@ -138,7 +139,7 @@ A wooden fence, with a bare track inside it, marks where the playing area ends.
 ## Sound
 
 - Sound starts after your first click on the page.
-- **Sound and graphics** in the menu has sound, volume and **Headphones**. **M** turns sound
+- **Settings** in the menu has sound, volume and **Headphones**. **M** turns sound
   on or off during a round.
 - You hear footsteps and hoofbeats, eating, drinking and antler rubbing nearby,
   shots from anywhere, round signals and a forest background.
@@ -185,7 +186,7 @@ draws about 2 million triangles. Test the weakest laptop before game day.
 
 ## Low graphics
 
-For a slower laptop, open **Sound and graphics** and tick **Low graphics**. It draws fewer pixels,
+For a slower laptop, open **Settings** and tick **Low graphics**. It draws fewer pixels,
 turns off shadows and thins the grass and the trees beyond the edge. Trees, rocks
 and bushes inside the forest stay, so nobody gains an advantage. The game suggests
 it once if drawing stays slow.
@@ -230,8 +231,8 @@ they have its code. Opening a room needs the host code.
 
 The default is `afiq`. It is typed in the **Room code** box, in any letter case.
 Anyone who can read this code can see it. For a private one, set `HOST_PASSWORD`
-on the host (in Render, under the service's environment variables), using up to 16
-characters.
+on the host (in Render, under the service's environment variables). Use letters
+and numbers only, 4 at most, because the box takes no more than that.
 
 ## Develop
 
@@ -261,6 +262,9 @@ pause did 8 in about 2 minutes and all 11 in about 3.
 Walk to a coloured marker and press **E**. Your deer turns to face the spot, as
 computer deer do. Moving cancels the activity. Markers and the list appear only on
 your own screen.
+
+Computer deer also stop to eat grass wherever they happen to be, about once a
+minute each. Pressing **E** away from the markers does the same.
 
 **Tab** closes the mission list down to its heading and opens it again. The hint
 at the bottom left appears only when there is something to do where you stand.

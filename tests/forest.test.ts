@@ -127,6 +127,17 @@ describe('computer deer', () => {
     expect(worstOverlap).toBeLessThan(0.1);
   });
 
+  it('stops to eat in the open, so a player doing the same does not stand out', () => {
+    const game = createGame({ roles: [] });
+    const ate = new Set<unknown>();
+    simulate(game, 120, () => {
+      for (const a of game.actors) {
+        if (a.mover.activity === 'graze' && !spotNear(game.forest, a.mover)) ate.add(a);
+      }
+    });
+    expect(ate.size).toBeGreaterThan(NPC_DEER * 0.75);
+  });
+
   it('follows the player instead of the computer when controlled', () => {
     const game = createGame({ roles: ['deer'] });
     const [deer] = game.seats;

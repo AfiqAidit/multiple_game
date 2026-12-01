@@ -2,6 +2,9 @@
 import { PLAY_RADIUS, type Activity, type Forest, type Spot } from './layout';
 import { STAND, type Intent, type Mover } from './mover';
 
+/** How long, on average, a deer walks before it stops to eat the grass under it, in seconds. */
+const GRAZE_EVERY = 30;
+
 interface Goal {
   x: number;
   z: number;
@@ -96,6 +99,10 @@ export function think(brain: Brain, mover: Mover, forest: Forest, dt: number): I
     finish();
     return { ...STAND, activity: goal.activity, look: goal.face };
   }
+
+  // Eating on the way, wherever that is, means a player who stops to eat in the
+  // open looks like any other deer. It carries on to its goal afterwards.
+  if (brain.usesSpots && !goal.run && brain.random() < dt / GRAZE_EVERY) return { ...STAND, activity: 'graze' };
 
   return { ...steer(mover, goal, forest), run: goal.run && distance > 6 };
 }

@@ -8,6 +8,7 @@ import { createSound } from '../client/soundSettings';
 import { createView } from '../client/view';
 import { Input } from '../input';
 import {
+  CODE_LENGTH,
   type ClientMessage,
   type ServerMessage,
   type Settings,
@@ -274,11 +275,7 @@ async function main() {
         // Only asked to check the password, so the line is no longer needed.
         connection?.close();
         connection = null;
-        password = attempt;
-        storage.write('sessionStorage', HOST, password);
-        $<HTMLInputElement>('code').value = '';
-        $('host-tools').hidden = false;
-        showError('');
+        hostMode(attempt);
       } else if (message.type === 'error') {
         if (message.fatal) return reset(message.message);
         showError(message.message);
@@ -330,6 +327,22 @@ async function main() {
       action();
     });
 
+  const codeBox = $<HTMLInputElement>('code');
+  /** Room codes and the host code are both this short, in letters and numbers. */
+  const keepToCode = () => {
+    const kept = codeBox.value.replace(/[^a-z0-9]/gi, '').slice(0, CODE_LENGTH);
+    if (kept !== codeBox.value) codeBox.value = kept;
+  };
+  codeBox.addEventListener('input', keepToCode);
+
+  const hostMode = (code: string | null) => {
+    password = code;
+    storage.write('sessionStorage', HOST, code);
+    codeBox.value = '';
+    $('host-tools').hidden = code === null;
+    showError('');
+  };
+
   click('create', () => {
     showError('');
     restore = true;
@@ -339,8 +352,14 @@ async function main() {
   $('join-form').addEventListener('submit', (event) => {
     event.preventDefault();
     // The host code is typed here too, and the server tells the two apart.
-    attempt = $<HTMLInputElement>('code').value.trim();
+    attempt = codeBox.value;
     if (!attempt) return showError('Enter the room code.');
+    // Typing the host code a second time leaves host mode.
+    if (attempt.toUpperCase() === password?.toUpperCase()) {
+      connection?.close();
+      connection = null;
+      return hostMode(null);
+    }
     showError('');
     open({ type: 'join', code: attempt, name: playerName() });
   });
@@ -400,7 +419,8 @@ async function main() {
   }
 
   $<HTMLInputElement>('name').value = storage.read('localStorage', NAME) ?? '';
-  $<HTMLInputElement>('code').value = new URLSearchParams(location.search).get('room') ?? '';
+  codeBox.value = new URLSearchParams(location.search).get('room') ?? '';
+  keepToCode();
   $('host-tools').hidden = password === null;
   loading.hidden = true;
   $('app').hidden = false;

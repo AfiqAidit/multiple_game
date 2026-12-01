@@ -35,7 +35,7 @@
           <section id="screen-home">
             <input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" />
             <form id="join-form" class="row">
-              <input id="code" maxlength="16" placeholder="Room code" aria-label="Room code" autocomplete="off" />
+              <input id="code" placeholder="Room code" aria-label="Room code" autocomplete="off" spellcheck="false" />
               <button id="join" type="submit">Join</button>
             </form>
             <div id="host-tools" hidden>
@@ -102,7 +102,7 @@
           </section>
 
           <details id="options">
-            <summary>Sound and graphics</summary>
+            <summary>Settings</summary>
             <div class="row">
               <label><input id="sound-on" type="checkbox" /> Sound</label>
               <input id="volume" type="range" min="0" max="100" aria-label="Volume" />

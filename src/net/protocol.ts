@@ -219,7 +219,7 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
       return {
         type: 'join',
         name: cleanName(m.name),
-        // Longer than a room code, so that a host code fits.
+        // The host code arrives here too.
         code: m.code.trim().toUpperCase().slice(0, PASSWORD_LENGTH),
         token: typeof m.token === 'string' ? m.token.slice(0, 64) : undefined,
       };

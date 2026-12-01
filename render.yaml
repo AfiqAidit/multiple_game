@@ -18,7 +18,8 @@ services:
     autoDeployTrigger: "off"
     domains:
       - game1.afiqaidit.dev
-    # To use a private room password, add HOST_PASSWORD in the dashboard.
+    # To use a private host code, add HOST_PASSWORD in the dashboard:
+    # letters and numbers only, 4 at most.
     envVars:
       - key: NODE_VERSION
         value: "24.22.1"
