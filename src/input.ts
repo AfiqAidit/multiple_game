@@ -16,6 +16,8 @@ export class Input {
   yaw = 0;
   pitch = -0.15;
   playing = false;
+  /** What the on-screen stick is asking for. Keys are used when they ask for more. */
+  readonly analog = { forward: 0, right: 0, run: false };
 
   private readonly held = new Set<string>();
 
@@ -23,6 +25,8 @@ export class Input {
     private readonly surface: HTMLElement,
     onKey: (code: string) => void,
     private readonly onPlayingChange: (playing: boolean) => void,
+    /** On a touch screen the view is turned by the on-screen controls, and the mouse is never captured. */
+    private readonly touch = false,
   ) {
     addEventListener('keydown', (event) => {
       if (event.code === 'Escape') return this.setPlaying(false);
@@ -38,12 +42,11 @@ export class Input {
 
     addEventListener('mousemove', (event) => {
       const dragging = event.buttons !== 0;
-      if (!this.playing || (!this.locked && !dragging)) return;
-      this.yaw -= event.movementX * SENSITIVITY;
-      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - event.movementY * SENSITIVITY));
+      if (this.touch || !this.playing || (!this.locked && !dragging)) return;
+      this.turn(-event.movementX * SENSITIVITY, -event.movementY * SENSITIVITY);
     });
     surface.addEventListener('mousedown', () => {
-      if (this.playing && !this.locked) this.lock();
+      if (this.playing && !this.locked && !this.touch) this.lock();
     });
     document.addEventListener('pointerlockchange', () => {
       if (!this.locked) this.setPlaying(false);
@@ -52,7 +55,19 @@ export class Input {
 
   start(): void {
     this.setPlaying(true);
-    this.lock();
+    if (!this.touch) this.lock();
+  }
+
+  /** Turns the view by the given radians. Positive pitch looks up. */
+  turn(yaw: number, pitch: number): void {
+    this.yaw += yaw;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + pitch));
+  }
+
+  /** Holds a key down or lets it go, for the on-screen buttons. */
+  hold(code: string, down: boolean): void {
+    if (down && this.playing) this.held.add(code);
+    else this.held.delete(code);
   }
 
   /** Pauses and releases the mouse, as when a round ends. */
@@ -70,10 +85,10 @@ export class Input {
     const axis = (positive: string[], negative: string[]) =>
       Number(positive.some((k) => this.held.has(k))) - Number(negative.some((k) => this.held.has(k)));
     return {
-      forward: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
-      right: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+      forward: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) || this.analog.forward,
+      right: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) || this.analog.right,
       yaw: this.yaw,
-      run: this.held.has('ShiftLeft') || this.held.has('ShiftRight'),
+      run: this.held.has('ShiftLeft') || this.held.has('ShiftRight') || this.analog.run,
     };
   }
 
@@ -91,6 +106,7 @@ export class Input {
     if (this.playing === playing) return;
     this.playing = playing;
     this.held.clear();
+    Object.assign(this.analog, { forward: 0, right: 0, run: false });
     if (!playing && this.locked) document.exitPointerLock();
     this.onPlayingChange(playing);
   }

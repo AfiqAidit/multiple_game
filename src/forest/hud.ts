@@ -1,5 +1,6 @@
 // The mission list, team progress, timer, progress bar and messages drawn over
 // the game.
+import { isTouch } from '../client/device';
 import { spotNear } from './game';
 import type { Activity, Forest, SpotKind } from './layout';
 import { isDone, nearestSpot, openSpots, type Mission } from './missions';
@@ -98,7 +99,7 @@ export function createHud(forest: Forest) {
       const listed = deer !== undefined && chase <= 0;
       $('fold').hidden = !listed;
       $('missions').classList.toggle('closed', listed && closed);
-      write($('fold'), closed ? 'Tab: show list' : 'Tab: close');
+      write($('fold'), isTouch ? (closed ? 'Show list' : 'Hide') : closed ? 'Tab: show list' : 'Tab: close');
       $('quiver').hidden = crossbow === undefined;
       if (crossbow !== undefined) {
         const pips = $('pips').children;
@@ -120,7 +121,7 @@ export function createHud(forest: Forest) {
         row.classList.toggle('done', done);
         row.classList.toggle('here', here);
         let note = 'Done';
-        if (here) note = 'Press E';
+        if (here) note = isTouch ? 'Tap Use' : 'Press E';
         else if (spot) {
           const distance = Math.max(Math.hypot(spot.x - deer.x, spot.z - deer.z) - spot.stand, 0);
           note = used ? `Another: ${Math.round(distance)} m` : `${Math.round(distance)} m`;

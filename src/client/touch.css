@@ -1,0 +1,347 @@
+/* The on-screen controls and the touch-screen versions of the menu. Nothing here
+   applies on a computer: the page is marked `touch` only on touch screens. */
+
+html.touch,
+html.touch body {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.touch input,
+html.touch select {
+  /* Under 16px, iPhones zoom the page in when a box is tapped. */
+  font-size: 16px;
+}
+
+html.touch button,
+html.touch select,
+html.touch summary,
+html.touch #code,
+html.touch #name {
+  min-height: 44px;
+}
+
+html.touch summary {
+  display: flex;
+  align-items: center;
+}
+
+html.touch #menu {
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+html.touch #menu main {
+  padding: 20px 18px;
+}
+
+html.touch #board button {
+  min-height: 40px;
+}
+
+html.touch #options label {
+  min-height: 44px;
+}
+
+/* Landscape phones are short, so the menu uses the width instead. */
+@media (max-height: 480px) and (orientation: landscape) {
+  html.touch #menu main {
+    padding: 12px 18px;
+  }
+}
+
+/* While playing: no scrolling, zooming or selecting. */
+.t-layer,
+.t-layer * {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.t-layer {
+  --ring: 112px;
+  --pad: 22px;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  /* One step in from the screen edge or the notch. */
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  --top: max(14px, env(safe-area-inset-top));
+  --bottom: max(var(--pad), env(safe-area-inset-bottom));
+}
+
+.t-layer.big {
+  --ring: 144px;
+  --pad: 36px;
+}
+
+.t-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+/* The mission list stays readable, and its fold button stays tappable, above the layer. */
+html.touch #missions {
+  top: var(--top, max(14px, env(safe-area-inset-top)));
+  left: max(14px, env(safe-area-inset-left));
+  width: min(250px, calc(100vw - 150px));
+  padding: 8px 10px;
+}
+
+html.touch #list li {
+  font-size: 12.5px;
+}
+
+html.touch #fold {
+  min-width: 72px;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+html.touch #missions.closed {
+  min-width: 0;
+}
+
+/* Above the layer only while playing: the menu must cover them. */
+html.touch.playing #missions,
+html.touch.playing #toast,
+html.touch.playing #prompt,
+html.touch.playing #quiver,
+html.touch.playing #progress {
+  z-index: 6;
+}
+
+html.touch #prompt {
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 200px);
+}
+
+/* Where a finger would land: the bolts sit beside the menu button instead of under the Fire button. */
+html.touch #quiver {
+  top: max(14px, env(safe-area-inset-top));
+  right: calc(max(16px, env(safe-area-inset-right)) + 56px);
+  bottom: auto;
+  padding: 6px 10px;
+}
+
+html.touch #pips i {
+  height: 28px;
+}
+
+/* Above the buttons, so a thumb on Use or Headbutt does not cover it. */
+html.touch #progress {
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 164px);
+}
+
+/* The ring shows where the left thumb landed, and a faint copy shows where to start. */
+.t-ghost,
+.t-ring {
+  position: absolute;
+  width: var(--ring);
+  height: var(--ring);
+  border: 2px solid #ffffff88;
+  border-radius: 50%;
+  background: radial-gradient(circle, #10151d30 0 60%, #10151d66 100%);
+  pointer-events: none;
+}
+
+.t-ghost {
+  left: var(--left);
+  bottom: var(--bottom);
+  opacity: 0.45;
+}
+
+.t-ring {
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+/* A dashed outer ring appears when the push is far enough to run. */
+.t-ring::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border: 2px dashed transparent;
+  border-radius: 50%;
+  transition: border-color 0.12s;
+}
+
+.t-ring.run {
+  border-color: #ffc857aa;
+}
+
+.t-ring.run::after {
+  border-color: #ffc857;
+}
+
+.t-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--ring) * 0.46);
+  height: calc(var(--ring) * 0.46);
+  margin: calc(var(--ring) * -0.23) 0 0 calc(var(--ring) * -0.23);
+  border-radius: 50%;
+  background: #f4f1eacc;
+  box-shadow: 0 2px 8px #0006;
+}
+
+.t-ring.run .t-knob {
+  background: #ffc857;
+}
+
+.t-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: var(--size);
+  min-width: 44px;
+  height: var(--size);
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid #ffffff66;
+  border-radius: 50%;
+  background: #10151d99;
+  color: #f4f1ea;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.1;
+  pointer-events: auto;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  transition: transform 0.08s, background 0.12s;
+}
+
+.t-button svg {
+  width: calc(var(--size) * 0.38);
+  height: calc(var(--size) * 0.38);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.t-button.down {
+  transform: scale(0.92);
+  background: #ffc857dd;
+  color: #17120a;
+}
+
+.t-menu {
+  --size: 44px;
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+}
+
+.t-actions {
+  position: absolute;
+  right: var(--right);
+  bottom: var(--bottom);
+  display: grid;
+  gap: 12px;
+  --size: 64px;
+}
+
+/* Use is the one used most, so it is the largest, with the others around it. */
+.t-deer {
+  grid-template-columns: auto auto;
+  align-items: end;
+  justify-items: end;
+}
+
+.t-deer .t-use {
+  --size: 84px;
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.t-deer .t-headbutt {
+  --size: 68px;
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.t-deer .t-look {
+  --size: 56px;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.t-hunter .t-fire {
+  --size: 96px;
+  border-color: #ff7a6b;
+  background: #a8322ccc;
+}
+
+.t-hunter .t-fire.wait {
+  opacity: 0.45;
+}
+
+.t-hunter .t-fire.down {
+  background: #ff7a6b;
+}
+
+.t-flyer .t-button {
+  --size: 60px;
+}
+
+.t-layer.big .t-actions {
+  --size: 80px;
+  gap: 16px;
+}
+
+.t-layer.big .t-deer .t-use {
+  --size: 104px;
+}
+
+.t-layer.big .t-deer .t-headbutt {
+  --size: 88px;
+}
+
+.t-layer.big .t-deer .t-look {
+  --size: 70px;
+}
+
+.t-layer.big .t-hunter .t-fire {
+  --size: 124px;
+}
+
+.t-layer.big .t-menu {
+  --size: 52px;
+}
+
+.t-layer.big .t-button {
+  font-size: 13px;
+}
+
+/* The button the corner hint is about pulses, so the right one is easy to find. */
+.t-button.hot {
+  border-color: #ffc857;
+  background: #4a3d1ccc;
+  animation: hot 1s ease-in-out infinite;
+}
+
+@keyframes hot {
+  50% {
+    box-shadow: 0 0 0 7px #ffc85744;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-button.hot {
+    animation: none;
+    box-shadow: 0 0 0 5px #ffc85744;
+  }
+}

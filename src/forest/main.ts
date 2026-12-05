@@ -3,8 +3,10 @@
 import { createDirector, endCues, shotCues, type Listener as Ear } from '../audio/director';
 import { connectOnline, connectPractice, type Connection, type Listener } from '../client/connection';
 import { renderMenu, showError, type Ending, type Joined, type Lobby } from '../client/menu';
+import { isTouch } from '../client/device';
 import { bindGraphics, createSlowWatch } from '../client/graphicsSettings';
 import { createSound } from '../client/soundSettings';
+import { createTouch } from '../client/touch';
 import { createView } from '../client/view';
 import { Input } from '../input';
 import {
@@ -41,7 +43,9 @@ const SETTINGS = 'antler-settings';
 const HOST_DOWN =
   'Cannot reach the game host. Try again in a minute. If it still fails, the free hosting limit may be used up.';
 /** Said once, to someone who is now out of the round. */
-const WATCH_HINT = ' Fly around with W A S D.';
+const WATCH_HINT = isTouch ? ' Fly around with the stick.' : ' Fly around with W A S D.';
+/** What the corner hint shows in place of a key on a touch screen. */
+const TOUCH_KEY: Record<string, string> = { E: 'Use', F: '' };
 
 interface Round {
   you: number;
@@ -80,7 +84,7 @@ async function main() {
   const assets = await loadAssets((done, total) => (loading.textContent = `Loading ${done} of ${total}…`));
   const forest = createForest();
   const view = createView($('game'), forest, assets);
-  const graphics = bindGraphics(view.setQuality);
+  const graphics = bindGraphics(view.setQuality, isTouch);
   const struggling = createSlowWatch();
   const hud = createHud(forest);
   const sound = createSound();
@@ -126,6 +130,7 @@ async function main() {
       if (!playing) $('enter').textContent = 'Back to the game';
       refresh();
     },
+    isTouch,
   );
 
   /** Asks the room to fire. The room decides whether it was allowed and what it hit. */
@@ -135,6 +140,17 @@ async function main() {
     if (state.headStart > 0 || state.chase > 0 || state.hunter.bolts === 0 || state.hunter.reload > 0) return;
     connection?.send({ type: 'shoot', yaw: input.yaw, pitch: input.pitch, at: round.timeline.time });
   };
+  /** The button the corner hint is about, for the touch controls to point out. */
+  let hot: Use | undefined;
+  const touch = isTouch
+    ? createTouch(input, {
+        use: (kind) => {
+          if (round?.role === 'deer') use = kind;
+        },
+        fire: shoot,
+        menu: () => input.stop(),
+      })
+    : null;
   view.canvas.addEventListener('mousedown', (event) => {
     // The click that captures the mouse must not also fire.
     if (event.button === 0 && input.locked) shoot();
@@ -461,7 +477,10 @@ async function main() {
     last = now;
     // Offered once, and only while someone is actually playing.
     if (round && input.playing && !graphics.low && struggling(dt)) {
-      hud.toast('Running slowly? Press Esc and turn on Low graphics.', 'warn');
+      hud.toast(
+        isTouch ? 'Running slowly? Open the menu and turn on Low graphics.' : 'Running slowly? Press Esc and turn on Low graphics.',
+        'warn',
+      );
     }
     sendInput(now);
 
@@ -532,8 +551,16 @@ async function main() {
       'waiting',
       !hunter || state!.headStart > 0 || state!.chase > 0 || hunter.reload > 0 || hunter.bolts === 0,
     );
+    touch?.update({
+      playing: input.playing,
+      role: round?.role ?? null,
+      watching: round?.watching !== undefined,
+      hint: hot,
+      ready: !!hunter && state!.headStart <= 0 && state!.chase <= 0 && hunter.reload <= 0 && hunter.bolts > 0,
+    });
     if (!state || !mine) {
       $('prompt').hidden = true;
+      hot = undefined;
       return;
     }
 
@@ -556,8 +583,9 @@ async function main() {
             hunters: poses.filter((pose, i) => round!.looks[i] === 'hunter' && !pose.down),
           });
     $('prompt').hidden = !hint;
+    hot = hint?.key === 'E' ? 'use' : hint?.key === 'F' ? 'headbutt' : undefined;
     if (hint) {
-      write('prompt-key', hint.key ?? '');
+      write('prompt-key', isTouch ? (TOUCH_KEY[hint.key ?? ''] ?? '') : (hint.key ?? ''));
       write('prompt-text', hint.text);
       write('prompt-note', hint.note ?? '');
     }
@@ -571,11 +599,9 @@ async function main() {
   /** Moves a watcher's camera, in the direction they are looking. */
   function fly(camera: { x: number; y: number; z: number }, dt: number): void {
     if (!input.playing) return;
-    const held = (...codes: string[]) => codes.some((code) => input.holding(code));
-    const forward = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
-    const right = Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft'));
-    const up = Number(held('Space')) - Number(held('KeyC'));
-    const step = (held('ShiftLeft', 'ShiftRight') ? 18 : 8) * dt;
+    const { forward, right, run } = input.command();
+    const up = Number(input.holding('Space')) - Number(input.holding('KeyC'));
+    const step = (run ? 18 : 8) * dt;
     camera.x += (-Math.sin(input.yaw) * forward + Math.cos(input.yaw) * right) * step;
     camera.z += (-Math.cos(input.yaw) * forward - Math.sin(input.yaw) * right) * step;
     camera.y = Math.max(1, Math.min(camera.y + up * step, 22));
