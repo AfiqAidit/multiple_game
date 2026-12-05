@@ -41,6 +41,31 @@ else opens the address shown after "For other players". Then:
 Keep the window open and the host laptop awake. Press Ctrl+C to stop. To use a
 different port, set `PORT` before starting.
 
+## Playing on a phone or iPad
+
+Open the game's address in the phone's browser, then turn the phone sideways
+(landscape). Portrait works too, but the view is narrow.
+
+- **Left thumb:** touch and drag anywhere on the left half to move. The ring
+  appears under your thumb. Keep the knob inside the ring to walk. Push it to the
+  edge, or past it, to run (a dashed ring lights up). Computer deer rarely run, so
+  it draws attention.
+- **Right thumb:** drag anywhere on the right half to look around.
+- **Buttons:** deer get **Use**, **Headbutt** and **Look**. Hunters get **Fire**, and
+  aim with the dot in the middle. The pause button (top right) opens the menu, and
+  **Show list** or **Hide** folds the mission list. The button the corner hint
+  talks about glows.
+- **Caught players:** the stick flies the camera, with arrow buttons to rise and
+  sink.
+- Both thumbs work at once. The page does not scroll or zoom while you play.
+- **Low graphics** starts ticked on touch screens, until someone changes it in
+  **Settings**.
+- To try the controls on a computer, add `?touch=1` to the address
+  (`http://localhost:5173/?touch=1`). `?touch=0` turns them off.
+- Not yet tried on a real phone or iPad. iPhones cannot go full screen from a web
+  page, so the browser's bars take some of the view. Adding the page to the Home
+  Screen hides them.
+
 ## Host settings
 
 Only the host sees these, in the lobby.
@@ -315,6 +340,7 @@ npm run build
 | `src/net/` | Rooms, lobby, messages and smoothing between updates |
 | `src/server/` | The host program: web server and live connections |
 | `src/client/` | Menus, connection and 3D view in the browser |
+| `src/client/touch.ts` | On-screen stick and buttons for touch screens. The stick maths is in `touchMath.ts` |
 | `src/forest/render/` | Model loading, scenery and animation |
 | `public/assets/` | 3D models. See [CREDITS.md](public/assets/CREDITS.md) |
 | `tests/` | Automated checks |

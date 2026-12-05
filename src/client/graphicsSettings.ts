@@ -24,11 +24,16 @@ export function createSlowWatch(): (dt: number) => boolean {
   };
 }
 
-export function bindGraphics(apply: (low: boolean) => void): { readonly low: boolean } {
+/**
+ * Wires up the Low graphics box. Until someone has chosen, `lowByDefault` decides,
+ * which phones and tablets use because their graphics chips are the weakest.
+ */
+export function bindGraphics(apply: (low: boolean) => void, lowByDefault = false): { readonly low: boolean } {
   const box = document.getElementById('low-graphics') as HTMLInputElement;
-  let low = false;
+  let low = lowByDefault;
   try {
-    low = localStorage.getItem(KEY) === 'yes';
+    const chosen = localStorage.getItem(KEY);
+    if (chosen !== null) low = chosen === 'yes';
   } catch {
     // Storage is blocked, so start with full graphics.
   }
