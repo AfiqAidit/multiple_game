@@ -10,15 +10,11 @@
     <div id="game"></div>
     <div id="crosshair" hidden></div>
     <div id="prompt" role="status" hidden><kbd id="prompt-key"></kbd><span id="prompt-text"></span><small id="prompt-note"></small></div>
-    <aside id="missions" aria-label="Missions" hidden>
-      <header>
-        <strong id="team"><span id="heading">Team missions</span> <span id="count"></span></strong>
-        <time id="timer"></time>
-      </header>
-      <ul id="list"></ul>
+    <aside id="status" aria-label="Round" hidden>
+      <time id="timer"></time>
       <p id="threat"></p>
-      <button id="fold" type="button"></button>
     </aside>
+    <div id="hunger" role="meter" aria-label="Hunger" aria-valuemin="0" aria-valuemax="100" hidden><span id="hunger-fill"></span></div>
     <div id="quiver" role="img" hidden>
       <span id="pips"><i></i><i></i><i></i><i></i><i></i></span>
     </div>
@@ -72,18 +68,15 @@
                   <option value="6">6</option>
                 </select>
               </label>
+              <label>Hunger
+                <select id="hunger-speed">
+                  <option value="0">Slow</option>
+                  <option value="1">Normal</option>
+                  <option value="2">Fast</option>
+                </select>
+              </label>
               <button id="shuffle" class="quiet small" type="button">Draw again</button>
             </div>
-            <details id="mission-settings">
-              <summary>Missions</summary>
-              <div class="tasks">
-                <label>Eat berries <select id="task-berries"></select></label>
-                <label>Graze in meadows <select id="task-meadow"></select></label>
-                <label>Rub antlers <select id="task-scratch"></select></label>
-                <label>Drink at the pond <select id="task-pond"></select></label>
-                <label>Team goal per deer <select id="goal"></select></label>
-              </div>
-            </details>
             <p id="standing" role="status"></p>
             <div id="board">
               <table>
@@ -122,26 +115,25 @@
           <details>
             <summary>How to play</summary>
             <p>
-              <strong>Deer:</strong> your goal is the team missions, and staying hidden is how you reach it. Go
-              to a coloured marker, press E and stand still until the bar fills. Computer deer do the same
-              things you do. You win when the team total is full: 8 actions for each deer player, unless the host
-              changes it.
+              <strong>Deer:</strong> your hunger bar at the bottom keeps draining, and you die if it empties.
+              Walk to a mushroom (a yellow marker floats over it), press E and stand still to eat it. Computer
+              deer never eat mushrooms, but they graze and drink like you can, so you can pretend. The deer win
+              if any of them lasts the 5 minutes.
             </p>
             <p>
               <strong>Hunters:</strong> you have 5 bolts. Hit a real player and the bolt comes back; anything
               else uses it up. Shooting opens after 20 seconds. You win by catching every deer player, or when
-              the 5 minutes run out.
+              every deer has been caught or starved.
             </p>
             <p>
               <strong>The chase:</strong> when every bolt is gone, the deer hunt the hunters for 1 minute.
               Gallop into a hunter, or press F right beside one. If any hunter survives, the hunters win.
             </p>
             <p>
-              <strong>Time:</strong> the round ends the moment the clock reaches zero. <strong>Out of the
-              round:</strong> fly around with W A S D, Space to rise and C to sink.
+              <strong>Out of the round:</strong> fly around with W A S D, Space to rise and C to sink.
             </p>
             <p>
-              <strong>Points:</strong> deer get 1 for each mission action, 3 for escaping and 3 for each hunter
+              <strong>Points:</strong> deer get 1 for each mushroom, 3 for lasting and 3 for each hunter
               knocked down. Hunters get 4 for each player caught and 3 for staying on their feet. The winning
               side gets 5 each.
             </p>
@@ -153,15 +145,13 @@
               <dt>Shift</dt>
               <dd>Run (computer deer rarely do)</dd>
               <dt>E</dt>
-              <dd>Eat, drink or rub antlers where you stand</dd>
+              <dd>Eat a mushroom (or pretend to graze)</dd>
               <dt>F</dt>
               <dd>Headbutt</dd>
               <dt>Q</dt>
               <dd>Look around</dd>
               <dt>Click</dt>
               <dd>Hunter: shoot (or press Space)</dd>
-              <dt>Tab</dt>
-              <dd>Close or open the mission list</dd>
               <dt>M</dt>
               <dd>Sound on or off</dd>
               <dt>Esc</dt>

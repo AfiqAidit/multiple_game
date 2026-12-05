@@ -25,6 +25,8 @@ export interface TouchState {
   hint?: Use;
   /** Whether a bolt could be fired right now. */
   ready: boolean;
+  /** How much of the pause between shots has passed, 0 to 1. Absent when not reloading. */
+  reloaded?: number;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -260,7 +262,7 @@ export function createTouch(input: Input, actions: TouchActions) {
   let shown = false;
   return {
     /** Called often. Only changes the page when something differs. */
-    update({ playing, role, watching, hint, ready }: TouchState): void {
+    update({ playing, role, watching, hint, ready, reloaded }: TouchState): void {
       const show = playing && role !== null;
       if (show !== shown) {
         shown = show;
@@ -280,6 +282,8 @@ export function createTouch(input: Input, actions: TouchActions) {
       use.classList.toggle('hot', hint === 'use');
       headbutt.classList.toggle('hot', hint === 'headbutt');
       fire.classList.toggle('wait', !ready);
+      fire.classList.toggle('reloading', reloaded !== undefined);
+      if (reloaded !== undefined) fire.style.setProperty('--reload', reloaded.toFixed(2));
     },
   };
 }

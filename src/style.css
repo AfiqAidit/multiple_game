@@ -134,23 +134,6 @@ button:disabled {
   opacity: 0.7;
 }
 
-#missions {
-  position: fixed;
-  top: 16px;
-  left: 16px;
-  width: min(300px, calc(100vw - 32px));
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #10151dcc;
-  pointer-events: none;
-}
-
-#missions header {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
 #timer {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -158,49 +141,6 @@ button:disabled {
 
 #timer.urgent {
   color: #ff7a6b;
-}
-
-#list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-#list li {
-  display: grid;
-  grid-template-columns: 1fr auto 18px;
-  gap: 8px;
-  align-items: center;
-  margin-top: 4px;
-  padding: 3px 8px;
-  border-left: 4px solid var(--colour);
-  border-radius: 4px;
-  font-size: 13.5px;
-}
-
-#list li.here {
-  background: #ffffff24;
-}
-
-#list li.done {
-  border-left-color: #6fcf7f;
-  color: #8fa0b3;
-}
-
-#list li.done span {
-  text-decoration: line-through;
-}
-
-#list small {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-#list i {
-  display: block;
-  text-align: center;
-  font-style: normal;
-  font-weight: 700;
 }
 
 #progress {
@@ -572,35 +512,6 @@ select {
 }
 
 #board.unscored .score {
-  display: none;
-}
-
-#fold {
-  display: block;
-  width: auto;
-  margin: 6px 0 0 auto;
-  padding: 2px 8px;
-  border: 1px solid #3a475a;
-  border-radius: 5px;
-  background: none;
-  color: #b8c2cf;
-  font-size: 12px;
-  font-weight: 400;
-  pointer-events: auto;
-}
-
-#missions.closed {
-  width: auto;
-  min-width: 210px;
-}
-
-#missions.closed header {
-  gap: 16px;
-  margin-bottom: 0;
-}
-
-#missions.closed #list,
-#missions.closed #threat {
   display: none;
 }
 

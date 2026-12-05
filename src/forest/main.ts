@@ -11,6 +11,7 @@ import { createView } from '../client/view';
 import { Input } from '../input';
 import {
   CODE_LENGTH,
+  RELOAD,
   type ClientMessage,
   type ServerMessage,
   type Settings,
@@ -18,10 +19,13 @@ import {
 } from '../net/protocol';
 import { Timeline, type Pose } from '../net/timeline';
 import '../style.css';
+import '../client/hunger.css';
+import '../client/reload.css';
 import type { Look, Role } from './game';
-import { createHud, MISSION_NAMES } from './hud';
+import { createHud } from './hud';
+import { DEFAULT_HUNGER, EAT_SECONDS, mushroomNear, type HungerSetting, type Point } from './hunger';
 import { createForest, PLAY_RADIUS } from './layout';
-import { actionsDone, createMissions, openSpots, planActions, type Mission } from './missions';
+import { DURATION } from './mover';
 import { promptFor } from './prompt';
 import { loadAssets } from './render/assets';
 
@@ -51,9 +55,14 @@ interface Round {
   you: number;
   role: Role;
   looks: Look[];
-  missions: Mission[];
   timeline: Timeline;
   state: Extract<ServerMessage, { type: 'state' }> | null;
+  /** Where the mushrooms are growing now. */
+  mushrooms: Point[];
+  /** Mushrooms this deer has eaten so far. */
+  meals: number;
+  /** Set when a mushroom was just eaten, until the deer has finished grazing. */
+  fed: boolean;
   /** Whether the camera has been turned to face the same way as your character. */
   aimed: boolean;
   /** Set once you are caught: where your free camera is. */
@@ -86,7 +95,7 @@ async function main() {
   const view = createView($('game'), forest, assets);
   const graphics = bindGraphics(view.setQuality, isTouch);
   const struggling = createSlowWatch();
-  const hud = createHud(forest);
+  const hud = createHud();
   const sound = createSound();
   const director = createDirector();
   /** Whether the final chase has been announced. */
@@ -119,7 +128,6 @@ async function main() {
     view.canvas,
     (code) => {
       if (code === 'KeyM') hud.toast(sound.toggle() ? 'Sound on' : 'Sound off', 'warn');
-      if (code === 'Tab') hud.fold();
       if (round?.role === 'hunter' && code === 'Space') shoot();
       if (round?.role !== 'deer') return;
       if (code === 'KeyE') use = 'use';
@@ -183,7 +191,10 @@ async function main() {
   const restoreSettings = () => {
     try {
       const saved = JSON.parse(storage.read('localStorage', SETTINGS) ?? 'null') as Settings | null;
-      if (saved) connection?.send({ type: 'settings', hunters: saved.hunters, plan: saved.plan, goal: saved.goal });
+      // Choices saved by an older version of the game have no hunger setting, and are ignored.
+      if (saved && typeof saved.hunger === 'number') {
+        connection?.send({ type: 'settings', hunters: saved.hunters, hunger: saved.hunger });
+      }
     } catch {
       // Unreadable choices are ignored and the usual ones apply.
     }
@@ -224,27 +235,32 @@ async function main() {
           you: message.you,
           role: message.role,
           looks: message.looks,
-          missions: message.role === 'deer' ? createMissions(message.plan) : [],
           timeline: new Timeline(),
           state: null,
+          mushrooms: [],
+          meals: 0,
+          fed: false,
           aimed: false,
         };
         view.populate(message.looks, message.you, message.role, message.names);
-        hud.show(round.missions);
+        hud.show();
         $('enter').textContent = message.role === 'deer' ? 'Enter as deer' : 'Enter as hunter';
       } else if (message.type === 'state') {
         if (!round) return;
         const first = round.state === null;
         round.state = message;
         round.timeline.push(message.time, message.actors);
-        message.deer?.places.forEach((places, i) => {
-          const mission = round!.missions[i];
-          // No message for work already done before reconnecting.
-          if (places.length > mission.places.length && !first) {
-            hud.toast(`${MISSION_NAMES[mission.kind]}: ${places.length}/${mission.need}`);
+        round.mushrooms = message.mushrooms.map(([x, z]) => ({ x, z }));
+        if (message.deer) {
+          // No message for mushrooms eaten before reconnecting.
+          if (message.deer.meals > round.meals && !first) {
+            hud.toast('Mushroom eaten');
+            hud.fed();
+            round.fed = true;
+            navigator.vibrate?.(60);
           }
-          mission.places = places;
-        });
+          round.meals = message.deer.meals;
+        }
         if (message.chase > 0 && !chasing) {
           chasing = true;
           hud.toast(
@@ -273,6 +289,13 @@ async function main() {
           message.outcome === 'caught' ? 'alert' : 'warn',
         );
         return;
+      } else if (message.type === 'starved') {
+        if (!round) return;
+        view.impact(message.at);
+        const me = myName();
+        hud.toast(message.name === me ? `You starved!${WATCH_HINT}` : `${message.name} starved`, 'alert');
+        sound.play([{ sound: 'caught', gain: 0.6, pan: 0 }]);
+        return;
       } else if (message.type === 'tackle') {
         if (!round) return;
         view.impact(message.at);
@@ -285,7 +308,7 @@ async function main() {
       } else if (message.type === 'end') {
         ending = message;
         // A hunter practising alone neither wins nor loses.
-        if (round && !(practice && message.target === 0)) sound.play(endCues(message.reason, round.role));
+        if (round && !(practice && message.results.every((r) => r.role === 'hunter'))) sound.play(endCues(message.reason, round.role));
         endRound();
       } else if (message.type === 'unlocked') {
         // Only asked to check the password, so the line is no longer needed.
@@ -392,30 +415,14 @@ async function main() {
     connection?.send({ type: 'start' });
   });
   click('enter', () => input.start());
-  click('fold', () => hud.fold());
 
   const changeSettings = () => {
     const number = (id: string) => Number($<HTMLSelectElement>(id).value);
-    const plan = {
-      berries: number('task-berries'),
-      meadow: number('task-meadow'),
-      scratch: number('task-scratch'),
-      pond: number('task-pond'),
-    };
-    // A list with nothing on it cannot be played, so put the old numbers back.
-    if (planActions(plan) === 0) {
-      showError('Choose at least 1 mission.');
-      return refresh();
-    }
-    showError('');
-    const goal = Math.min(number('goal'), planActions(plan));
-    const settings = { hunters: number('hunter-count'), plan, goal };
+    const settings = { hunters: number('hunter-count'), hunger: number('hunger-speed') as HungerSetting };
     storage.write('localStorage', SETTINGS, JSON.stringify(settings));
     connection?.send({ type: 'settings', ...settings });
   };
-  for (const id of ['hunter-count', 'task-berries', 'task-meadow', 'task-scratch', 'task-pond', 'goal']) {
-    $(id).addEventListener('change', changeSettings);
-  }
+  for (const id of ['hunter-count', 'hunger-speed']) $(id).addEventListener('change', changeSettings);
   // Scores cannot be brought back, so resetting takes a second click.
   click('reset-scores', () => {
     const button = $('reset-scores');
@@ -510,10 +517,11 @@ async function main() {
       poses,
       yaw: input.yaw,
       pitch: input.pitch,
-      wanted: new Set(
-        deer && !round!.state?.chase ? round!.missions.flatMap((m) => openSpots(forest, m)) : [],
-      ),
+      mushrooms: round?.mushrooms ?? [],
+      // Only deer players get a marker over each mushroom.
+      mark: round?.role === 'deer',
       watching,
+      dark: (round?.state?.chase ?? 0) > 0,
     });
 
     const state = round?.state;
@@ -535,7 +543,7 @@ async function main() {
             role: round.role,
             watching: watching !== undefined,
             crossbow: hunter,
-            missionsDone: actionsDone(round.missions),
+            meals: round.meals,
             listener: ear,
             headphones: sound.settings.headphones,
           },
@@ -551,7 +559,12 @@ async function main() {
       'waiting',
       !hunter || state!.headStart > 0 || state!.chase > 0 || hunter.reload > 0 || hunter.bolts === 0,
     );
+    // How much of the pause between shots has passed, while there is one.
+    const reloaded = hunter && hunter.reload > 0 ? 1 - hunter.reload / RELOAD : undefined;
+    $('crosshair').classList.toggle('reloading', reloaded !== undefined);
+    if (reloaded !== undefined) $('crosshair').style.setProperty('--reload', reloaded.toFixed(2));
     touch?.update({
+      reloaded,
       playing: input.playing,
       role: round?.role ?? null,
       watching: round?.watching !== undefined,
@@ -564,22 +577,31 @@ async function main() {
       return;
     }
 
+    // How far through eating, or another activity, your deer is. Eating a mushroom takes less than a full graze.
+    let progress: number | undefined;
+    if (!deer?.activity) round!.fed = false;
+    // Once the mushroom is eaten the rest of the graze is just for show.
+    if (deer?.activity && deer.activity !== 'headbutt' && deer.activity !== 'look' && !round!.fed) {
+      const spent = DURATION[deer.activity] - (state.deer?.activityLeft ?? 0);
+      const eating = deer.activity === 'graze' && mushroomNear(round!.mushrooms, deer) >= 0;
+      progress = spent / (eating ? EAT_SECONDS : DURATION[deer.activity]);
+    }
     hud.update({
-      team: state.team,
       timeLeft: state.left,
       armed: state.armed,
       chase: state.chase,
       crossbow: hunter?.bolts,
-      deer: deer && { ...deer, yaw: input.yaw, activityLeft: state.deer?.activityLeft ?? 0 },
+      hunger: deer ? (state.deer?.hunger ?? DEFAULT_HUNGER) : undefined,
+      progress,
     });
     const hint =
       watching || !poses
         ? null
-        : promptFor(forest, {
+        : promptFor({
             headStart: state.headStart,
             chase: state.chase,
             deer: deer && { x: deer.x, z: deer.z, busy: deer.activity !== null },
-            missions: round!.missions,
+            mushrooms: round!.mushrooms,
             hunters: poses.filter((pose, i) => round!.looks[i] === 'hunter' && !pose.down),
           });
     $('prompt').hidden = !hint;

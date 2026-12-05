@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor, Game } from '../src/forest/game';
 import { randomFrom, START } from '../src/forest/layout';
-import type { Mission } from '../src/forest/missions';
+import { ROUND_SECONDS } from '../src/forest/hunger';
 import { EYE_HEIGHT } from '../src/forest/shooting';
 import { DOWN, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import {
@@ -25,7 +25,8 @@ const TICKS = 60;
 
 interface Seat {
   actor: Actor;
-  missions: Mission[];
+  hunger: number;
+  meals: number;
 }
 interface Inside {
   round: { game: Game; seats: Seat[]; ticks: number };
@@ -124,7 +125,7 @@ describe('shooting', () => {
     expect(state.armed).toBe(true);
     expect(state.hunter).toBeUndefined();
     expect(Object.keys(state).sort()).toEqual([
-      'actors', 'armed', 'chase', 'deer', 'headStart', 'left', 'team', 'time', 'type',
+      'actors', 'armed', 'chase', 'deer', 'headStart', 'left', 'mushrooms', 'time', 'type',
     ]);
     expect(hunters[0].last('state')!.hunter!.bolts).toBe(BOLTS - 1);
   });
@@ -206,7 +207,7 @@ describe('shooting', () => {
     expect(hunters[0].last('shot')!.outcome).toBe('miss');
   });
 
-  it('keeps a caught deer from moving or finishing missions', () => {
+  it('keeps a caught deer from moving or eating', () => {
     const { seats, place, fire, deer, run, game } = hunt();
     place(seats[0].actor);
     run(0.1);
@@ -215,11 +216,12 @@ describe('shooting', () => {
     deer[0].send({ type: 'input', x: 1, z: 0, run: true });
     run(0.5);
     expect(seats[0].actor.mover).toMatchObject({ x, z, speed: 0 });
-    seats[0].actor.mover.completed = 'drink';
-    const pond = game.forest.spots[0];
-    Object.assign(seats[0].actor.mover, { x: pond.x + pond.stand, z: pond.z });
+    const mushroom = game.forest.mushrooms[0];
+    Object.assign(seats[0].actor.mover, { x: mushroom.x, z: mushroom.z, activity: 'graze', activityLeft: 2 });
+    seats[0].hunger = 0.4;
     run(0.2);
-    expect(seats[0].missions.every((m) => m.places.length === 0)).toBe(true);
+    expect(seats[0].meals).toBe(0);
+    expect(seats[0].hunger).toBe(0.4);
   });
 
   it('keeps a caught player caught after reconnecting', () => {
@@ -248,20 +250,10 @@ describe('winning', () => {
     fire();
     expect(room.playing).toBe(true);
     run(END_DELAY);
-    expect(hunters[0].last('end')).toMatchObject({ reason: 'caught', target: 16 });
+    expect(hunters[0].last('end')).toMatchObject({ reason: 'caught' });
     expect(hunters[0].last('end')!.results).toMatchObject([
       { caught: true }, { caught: true }, { role: 'hunter', catches: 2 },
     ]);
-  });
-
-  it('keeps counting a caught deer in the team target', () => {
-    const { seats, place, fire, deer, run } = hunt();
-    place(seats[0].actor);
-    run(0.1);
-    fire();
-    deer[0].send({ type: 'leave' });
-    run(0.2);
-    expect(deer[1].last('state')!.team.target).toBe(16);
   });
 
   it('shares nothing between hunters: each has five bolts', () => {
@@ -284,15 +276,27 @@ describe('winning', () => {
     expect(deer[0].last('end')!.reason).toBe('hunters-left');
   });
 
-  it('goes to the deer who finish the team missions', () => {
-    const { seats, deer, run } = hunt();
-    for (const seat of seats.slice(0, 2)) {
-      seat.missions[0].places.push(1, 2, 3);
-      seat.missions[1].places.push(0, 0);
-      seat.missions[2].places.push(4, 5, 6);
+  it('goes to the deer when the clock runs out with one still standing', () => {
+    const { seats, deer, hunters, run, room } = hunt();
+    for (let second = 0; second < ROUND_SECONDS - 1; second++) {
+      for (const seat of seats.slice(0, 2)) seat.hunger = 1;
+      run(1);
     }
-    run(0.1);
-    expect(deer[0].last('end')).toMatchObject({ reason: 'complete', done: 16, target: 16 });
+    expect(room.playing).toBe(true);
+    for (const seat of seats.slice(0, 2)) seat.hunger = 1;
+    run(2);
+    expect(deer[0].last('end')).toMatchObject({ reason: 'lasted' });
+    expect(hunters[0].last('end')!.reason).toBe('lasted');
+  });
+
+  it('goes to the hunters when the last deer starves', () => {
+    const { seats, hunters, run } = hunt();
+    seats[0].hunger = 0.01;
+    run(0.5);
+    seats[1].hunger = 0.01;
+    run(END_DELAY + 1);
+    expect(hunters[0].last('end')).toMatchObject({ reason: 'caught' });
+    expect(hunters[0].last('end')!.results[2]).toMatchObject({ role: 'hunter', catches: 0 });
   });
 });
 
@@ -321,6 +325,14 @@ describe('the chase', () => {
     expect(state.chase).toBeGreaterThan(CHASE_SECONDS - RELOAD - 1);
     expect(hunters[0].last('state')!.chase).toBe(state.chase);
     expect(hunterActor().mover.species).toBe(FLEEING);
+  });
+
+  it('stops the hunger and takes the mushrooms away', () => {
+    const { seats, deer, run } = chase();
+    const before = seats[0].hunger;
+    expect(deer[0].last('state')!.mushrooms).toEqual([]);
+    run(20);
+    expect(seats[0].hunger).toBe(before);
   });
 
   it('goes to hunters who survive it', () => {

@@ -3,7 +3,7 @@ import { createForest, type Activity, type Forest } from '../src/forest/layout';
 import { direction, EYE_HEIGHT, hitShape, RANGE, SHAPES, traceShot, type DeerLook, type Target } from '../src/forest/shooting';
 import { surface } from './support/models';
 
-const open: Forest = { spots: [], obstacles: [], scenery: [] };
+const open: Forest = { spots: [], mushrooms: [], obstacles: [], scenery: [] };
 /** A deer 8 m ahead of the shooter, seen from its side. */
 const deer = (extra: Partial<Target> = {}): Target => ({
   look: 'doe', x: 0, z: -8, heading: Math.PI / 2, activity: null, elapsed: 0, ...extra,

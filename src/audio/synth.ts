@@ -175,8 +175,11 @@ export function synthesise(context: BaseAudioContext, out: AudioNode, voice: Voi
     case 'tick':
       tone('square', 1050, { length: 0.06, level: 0.16, muffle: 3000 });
       break;
-    case 'mission':
-      notes([660, 990], 0.09, 0.3, 0.3);
+    case 'meal':
+      // A crunch, then a rising note to say the bar has filled.
+      noise('bandpass', 1300, { length: 0.08, level: 0.7, q: 1.4 });
+      noise('bandpass', 900, { at: 0.1, length: 0.07, level: 0.5, q: 1.4 });
+      notes([523, 784], 0.1, 0.3, 0.28);
       break;
     case 'win':
       notes([392, 494, 587, 784], 0.14, 0.55, 0.32);

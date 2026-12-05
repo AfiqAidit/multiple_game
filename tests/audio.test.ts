@@ -14,7 +14,7 @@ function scene(extra: Partial<Scene> = {}): Scene {
   return {
     time: 60, left: 200, headStart: 0, armed: true, chase: 0, poses,
     looks: poses.map((): Look => 'doe'),
-    you: 0, role: 'deer', watching: false, missionsDone: 0,
+    you: 0, role: 'deer', watching: false, meals: 0,
     listener: { x: 0, z: 0, yaw: 0 }, headphones: false,
     ...extra,
   };
@@ -118,12 +118,12 @@ describe('not giving yourself away', () => {
     expect(listen(3, scene({ poses: eating, headphones: true }))('munch')).toBeGreaterThan(0);
   });
 
-  it('chimes for a finished mission only in headphones', () => {
+  it('chimes for a mushroom you ate only in headphones', () => {
     for (const headphones of [false, true]) {
       const director = createDirector();
       director.frame(scene({ headphones }), DT);
-      const cues = director.frame(scene({ headphones, missionsDone: 1 }), DT);
-      expect(cues.some((c) => c.sound === 'mission')).toBe(headphones);
+      const cues = director.frame(scene({ headphones, meals: 1 }), DT);
+      expect(cues.some((c) => c.sound === 'meal')).toBe(headphones);
     }
   });
 
@@ -199,10 +199,10 @@ describe('round signals', () => {
   });
 
   it('plays a winning or losing tune for your side', () => {
-    expect(endCues('complete', 'deer')[0].sound).toBe('win');
-    expect(endCues('complete', 'hunter')[0].sound).toBe('lose');
+    expect(endCues('lasted', 'deer')[0].sound).toBe('win');
+    expect(endCues('lasted', 'hunter')[0].sound).toBe('lose');
     expect(endCues('caught', 'hunter')[0].sound).toBe('win');
-    expect(endCues('time', 'deer')[0].sound).toBe('lose');
+    expect(endCues('survived', 'deer')[0].sound).toBe('lose');
     expect(endCues('abandoned', 'hunter')).toEqual([]);
   });
 });
