@@ -345,7 +345,8 @@ export class Room {
         knockdowns: 0,
       }),
     );
-    this.round = { game, seats, ticks: 0, left: ROUND_SECONDS, history: [], garden: plantGarden(game.forest, random) };
+    const deerPlayers = players.filter((m) => m.role === 'deer').length;
+    this.round = { game, seats, ticks: 0, left: ROUND_SECONDS, history: [], garden: plantGarden(game.forest, random, deerPlayers) };
     if (this.options.chasePractice) this.setUpChase(this.round);
     this.remember(this.round);
     this.sendLobby();

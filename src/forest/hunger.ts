@@ -18,9 +18,17 @@ export const MEAL = 0.3;
 export const EAT_SECONDS = 2.5;
 /** How close to a mushroom a deer must be, in metres. */
 export const EAT_REACH = 1.6;
-/** How many mushrooms are in the forest at once, and how long a spot stays bare. */
+/** The fewest mushrooms in the forest at once. With more deer players there is one for each. */
 export const MUSHROOMS_AT_ONCE = 8;
+/** Places always left bare, so a new mushroom has somewhere to grow. */
+const SPARE_PLACES = 4;
+/** How long a spot stays bare, and how long when fewer than half the mushrooms are left. */
 export const REGROW_SECONDS = 20;
+export const REGROW_SOON = 12;
+
+/** How many mushrooms grow at once: one for each deer player, but never fewer than the minimum. */
+export const mushroomCount = (deerPlayers: number, places: number): number =>
+  Math.max(0, Math.min(Math.max(MUSHROOMS_AT_ONCE, deerPlayers), places - SPARE_PLACES));
 
 /** At or below this share the bar turns orange, and at or below the next it turns red and blinks. */
 export const LOW = 0.3;
@@ -60,30 +68,37 @@ export function mushroomNear(mushrooms: readonly Point[], at: Point, reach = EAT
  * waiting to grow a new one elsewhere.
  */
 export interface Garden {
+  /** How many mushrooms should be growing. */
+  target: number;
   /** Indexes into the forest's mushroom places. */
   growing: number[];
   waiting: { left: number; avoid: number }[];
 }
 
-export function plantGarden(forest: Forest, random: () => number): Garden {
+export function plantGarden(forest: Forest, random: () => number, deerPlayers = 0): Garden {
   const free = forest.mushrooms.map((_, i) => i);
+  const target = mushroomCount(deerPlayers, free.length);
   const growing: number[] = [];
-  while (growing.length < MUSHROOMS_AT_ONCE && free.length > 0) {
+  while (growing.length < target && free.length > 0) {
     growing.push(free.splice(Math.floor(random() * free.length), 1)[0]);
   }
-  return { growing, waiting: [] };
+  return { target, growing, waiting: [] };
 }
 
 /** The places of the mushrooms that are growing, for sending to players. */
 export const mushroomsOf = (forest: Forest, garden: Garden): Point[] =>
   garden.growing.map((i) => forest.mushrooms[i]);
 
-/** Removes a mushroom that was eaten. A new one grows elsewhere after a while. */
+/**
+ * Removes a mushroom that was eaten. A new one grows elsewhere after a while,
+ * sooner if the forest is running short.
+ */
 export function eat(garden: Garden, index: number): void {
   const at = garden.growing.indexOf(index);
   if (at < 0) return;
   garden.growing.splice(at, 1);
-  garden.waiting.push({ left: REGROW_SECONDS, avoid: index });
+  const short = garden.growing.length < garden.target / 2;
+  garden.waiting.push({ left: short ? REGROW_SOON : REGROW_SECONDS, avoid: index });
 }
 
 /** Lets time pass: places that have waited long enough grow a mushroom, in a different place. */

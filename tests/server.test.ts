@@ -109,7 +109,8 @@ describe('online play', () => {
     timeline.push(state.time, state.actors);
     // 30 computer deer, 12 player deer and 3 hunters.
     expect(timeline.advance(0.016)).toHaveLength(45);
-    expect(state.mushrooms).toHaveLength(8);
+    // One mushroom for each of the 12 deer players.
+    expect(state.mushrooms).toHaveLength(12);
   });
 
   it('only opens a room for someone with the host password', async () => {

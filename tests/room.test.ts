@@ -139,6 +139,13 @@ describe('a round', () => {
     expect(hunter.last('state')!.mushrooms).toEqual(deer[0].last('state')!.mushrooms);
   });
 
+  it('grows a mushroom for each deer player when there are many', () => {
+    const { deer } = started(Array.from({ length: 13 }, (_, i) => `D${i}`));
+    // 12 deer and one hunter.
+    expect(deer).toHaveLength(12);
+    expect(deer[0].last('state')!.mushrooms).toHaveLength(12);
+  });
+
   it('never tells a hunter which deer are people', () => {
     const { hunter, run } = started();
     run(2);

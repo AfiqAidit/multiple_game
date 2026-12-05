@@ -10,10 +10,12 @@ import {
   LOW,
   MEAL,
   MUSHROOMS_AT_ONCE,
+  mushroomCount,
   mushroomNear,
   mushroomsOf,
   plantGarden,
   REGROW_SECONDS,
+  REGROW_SOON,
 } from '../src/forest/hunger';
 import { createForest, randomFrom, PLAY_RADIUS } from '../src/forest/layout';
 
@@ -93,6 +95,30 @@ describe('the garden', () => {
     expect(garden.growing).toHaveLength(MUSHROOMS_AT_ONCE);
     expect(garden.growing).not.toContain(eaten);
     expect(new Set(garden.growing).size).toBe(MUSHROOMS_AT_ONCE);
+  });
+
+  it('grows one mushroom for each deer player, but never fewer than the minimum', () => {
+    expect(mushroomCount(1, 24)).toBe(MUSHROOMS_AT_ONCE);
+    expect(mushroomCount(8, 24)).toBe(8);
+    expect(mushroomCount(12, 24)).toBe(12);
+    // Some places are always left bare for new mushrooms to grow in.
+    expect(mushroomCount(19, 24)).toBe(19);
+    expect(mushroomCount(22, 24)).toBe(20);
+    expect(mushroomCount(40, 24)).toBe(20);
+    expect(plantGarden(forest, random(), 12).growing).toHaveLength(12);
+    expect(plantGarden(forest, random()).growing).toHaveLength(MUSHROOMS_AT_ONCE);
+  });
+
+  it('grows them back sooner when fewer than half are left', () => {
+    const next = random();
+    const garden = plantGarden(forest, next, 12);
+    for (const index of [...garden.growing].slice(0, 6)) eat(garden, index);
+    // The first six leave 6 of 12 growing: not yet short, so the usual wait.
+    expect(garden.waiting.every((w) => w.left === REGROW_SECONDS)).toBe(true);
+    eat(garden, garden.growing[0]);
+    expect(garden.waiting.at(-1)!.left).toBe(REGROW_SOON);
+    grow(garden, forest, REGROW_SOON + 0.1, next);
+    expect(garden.growing).toHaveLength(12 - 7 + 1);
   });
 
   it('finds the nearest mushroom within reach', () => {

@@ -416,13 +416,14 @@ installing the test tool.
   everyone is told it starved.
 - **Speed:** the host's **Hunger** setting. At **Normal** a full bar lasts about
   90 seconds. Each mushroom fills 30%, so about 7 mushrooms are needed in 5 minutes.
-- **Mushrooms:** 8 grow at once, in small red-and-white clusters, in 24 possible
-  places. A yellow marker floats over each one on deer screens, and only deer get
+- **Mushrooms:** one grows for each deer player, and never fewer than 8, in small
+  red-and-white clusters, in 24 possible places (at most 20 at once). A yellow marker floats over each one on deer screens, and only deer get
   it. Hunters can see the mushrooms themselves, and a mushroom that disappears
   shows that someone ate it there.
 - **Eating:** stand beside one, press **E** (or **Use**) and stay still for 2.5
   seconds. The bar flashes green, there is a short message, and with
-  **Headphones** on a sound plays. A new mushroom grows elsewhere after 20 seconds.
+  **Headphones** on a sound plays. A new mushroom grows elsewhere after 20 seconds, or 12 when fewer than half are
+  left.
 - **Pretending:** pressing **E** anywhere else just grazes, which does nothing
   but looks the same as a computer deer. Computer deer never eat mushrooms, but
   graze and drink all the time, so a player who stops to eat looks like any other.
