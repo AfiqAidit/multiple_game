@@ -159,6 +159,12 @@ export function synthesise(context: BaseAudioContext, out: AudioNode, voice: Voi
       notes([440, 349, 262], 0.13, 0.42, 0.35);
       tone('sine', 98, { at: 0.26, length: 0.6, level: 0.4 });
       break;
+    case 'ouch':
+      // A short, surprised "ow": a voice-like note that drops, with a dull knock under it.
+      tone('sawtooth', 520, { to: 300, length: 0.2, level: 0.22, attack: 0.02, muffle: 1500 });
+      tone('sawtooth', 390, { at: 0.14, to: 210, length: 0.28, level: 0.22, attack: 0.02, muffle: 1100 });
+      tone('sine', 120, { to: 70, length: 0.12, level: 0.4 });
+      break;
     case 'ordinary':
       tone('square', 196, { to: 175, length: 0.22, level: 0.14, muffle: 900 });
       tone('square', 147, { at: 0.24, to: 123, length: 0.4, level: 0.14, muffle: 800 });

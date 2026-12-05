@@ -280,6 +280,12 @@ async function main() {
         const who = mine ? 'You' : message.by;
         const caughtMe = message.victim === myName();
         const victim = caughtMe ? 'you' : message.victim;
+        if (message.outcome === 'friend') {
+          // The friend says ouch. Everyone else is told whom the bolt hit.
+          const text = caughtMe ? 'Ouch!' : mine ? `You hit ${message.victim ?? 'a hunter'}!` : `${message.by} hit ${message.victim ?? 'a hunter'}`;
+          hud.toast(text, 'warn');
+          return;
+        }
         hud.toast(
           message.outcome === 'caught'
             ? `${who} caught ${victim}!${caughtMe ? WATCH_HINT : ''}`

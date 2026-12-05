@@ -176,9 +176,9 @@ export type ServerMessage =
       shooter: number;
       from: Vector;
       to: Vector;
-      /** `deer` means a computer deer was shot. */
-      outcome: 'caught' | 'deer' | 'miss';
-      /** Who was caught. */
+      /** `deer` means a computer deer was shot, and `friend` that a hunter hit another hunter. */
+      outcome: 'caught' | 'deer' | 'miss' | 'friend';
+      /** Who was caught, or which hunter was hit by mistake. */
       victim?: string;
     }
   | {

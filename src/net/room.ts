@@ -552,8 +552,10 @@ export class Room {
       time: round.ticks * TICK,
       places: actors.map(({ mover }) => ({ x: mover.x, z: mover.z })),
       deer: actors.map(({ look, mover, down }): Target | null => {
-        if (look === 'hunter' || down) return null;
+        if (down) return null;
         const { x, z, heading, speed, activity, activityLeft } = mover;
+        // A hunter can be hit by a friend's bolt, whatever they are doing.
+        if (look === 'hunter') return { look, x, z, heading, activity: null, elapsed: 0 };
         const elapsed = activity ? DURATION[activity] - activityLeft : 0;
         return { look, x, z, heading, activity, elapsed, moving: speed > 0.15 };
       }),
@@ -575,12 +577,17 @@ export class Room {
     const shooter = actors.indexOf(seat.actor);
     const from: Point = { ...moment.places[shooter], y: EYE_HEIGHT };
     // Anything already down cannot be hit again, even if it was standing then.
-    const targets = moment.deer.map((target, i) => (actors[i].down ? null : target));
+    // A hunter's bolt starts inside their own body, so they cannot be their own target.
+    const targets = moment.deer.map((target, i) => (actors[i].down || i === shooter ? null : target));
     const { hit, end } = traceShot(forest, from, direction(aim.yaw, aim.pitch), targets);
 
-    let outcome: 'caught' | 'deer' | 'miss' = 'miss';
+    let outcome: 'caught' | 'deer' | 'miss' | 'friend' = 'miss';
     let victim: Seat | undefined;
-    if (hit !== null) {
+    if (hit !== null && actors[hit].look === 'hunter') {
+      // A friend. They are not hurt, but the bolt is wasted.
+      outcome = 'friend';
+      victim = round.seats.find((s) => s.actor === actors[hit] && s.role === 'hunter');
+    } else if (hit !== null) {
       const actor = actors[hit];
       this.fell(actor);
       // The deer of a player who has gone counts as an ordinary deer.

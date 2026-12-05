@@ -156,7 +156,7 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
     },
 
     /** Shows a bolt's flight. `mine` starts it at your own crossbow. */
-    shot(from: Vector, to: Vector, outcome: 'caught' | 'deer' | 'miss', mine: boolean): void {
+    shot(from: Vector, to: Vector, outcome: 'caught' | 'deer' | 'miss' | 'friend', mine: boolean): void {
       const start = new THREE.Vector3(...from);
       if (mine) {
         recoil = 1;

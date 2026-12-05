@@ -18,6 +18,24 @@ function shootAt(forward: number, up: number, targets: (Target | null)[] = [deer
   return traceShot(forest, from, { x: to.x / length, y: to.y / length, z: to.z / length }, targets);
 }
 
+describe('hunters as targets', () => {
+  const hunter = { look: 'hunter' as const, x: 0, z: -8, heading: 0, activity: null, elapsed: 0 };
+  const from = { x: 0, y: EYE_HEIGHT, z: 0 };
+  /** Aims at a height on the hunter, 8 m away. */
+  const aim = (x: number, y: number) => {
+    const length = Math.hypot(x, y - EYE_HEIGHT, 8);
+    return traceShot(open, from, { x: x / length, y: (y - EYE_HEIGHT) / length, z: -8 / length }, [hunter]).hit;
+  };
+  const at = (y: number) => aim(0, y);
+
+  it('are hit in the chest and the head, and missed above the hood or by the side', () => {
+    expect(at(1.2)).toBe(0);
+    expect(at(1.7)).toBe(0);
+    expect(at(2.4)).toBeNull();
+    expect(aim(0.6, 1.2)).toBeNull();
+  });
+});
+
 describe('aiming', () => {
   it('matches the way the camera looks', () => {
     expect(direction(0, 0).z).toBeCloseTo(-1);

@@ -186,7 +186,7 @@ describe('round signals', () => {
   });
 
   it('lets everyone hear a shot and what it did', () => {
-    const shot = (outcome: 'caught' | 'deer' | 'miss') =>
+    const shot = (outcome: 'caught' | 'deer' | 'miss' | 'friend') =>
       shotCues(
         { type: 'shot', by: 'H', shooter: 1, from: [80, 1.6, 80], to: [82, 0, 80], outcome },
         { x: -30, z: -30, yaw: 0 },
@@ -195,6 +195,8 @@ describe('round signals', () => {
     expect(shot('miss').map((c) => c.sound)).toEqual(['shot', 'miss']);
     expect(shot('caught').map((c) => c.sound)).toEqual(['shot', 'caught']);
     expect(shot('deer').map((c) => c.sound)).toEqual(['shot', 'ordinary']);
+    expect(shot('friend').map((c) => c.sound)).toEqual(['shot', 'ouch']);
+    expect(shot('friend')[1].gain).toBeGreaterThanOrEqual(0.25);
     expect(shot('caught')[0].gain).toBeGreaterThanOrEqual(0.3);
   });
 

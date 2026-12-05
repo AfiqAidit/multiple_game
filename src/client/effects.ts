@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 /** Seconds a trail stays visible. */
 const LIFE = 1.2;
-const FLASH = { caught: '#ff5a4f', deer: '#ffd166', miss: '#ffffff' };
+const FLASH = { caught: '#ff5a4f', deer: '#ffd166', miss: '#ffffff', friend: '#ff9d4d' };
 
 export function createEffects(scene: THREE.Scene) {
   const live: { group: THREE.Group; age: number; trail: THREE.Mesh; flash: THREE.Mesh }[] = [];

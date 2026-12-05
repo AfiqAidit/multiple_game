@@ -13,7 +13,7 @@ export type Sound =
   // The world.
   | 'step' | 'gallop' | 'boot' | 'munch' | 'lap' | 'knock' | 'thud'
   // Shooting.
-  | 'shot' | 'miss' | 'reloaded' | 'caught' | 'ordinary'
+  | 'shot' | 'miss' | 'reloaded' | 'caught' | 'ordinary' | 'ouch'
   // The round.
   | 'start' | 'open' | 'tick' | 'meal' | 'crunch' | 'win' | 'lose';
 
@@ -197,6 +197,10 @@ export function shotCues(shot: Shot, listener: Listener, mine: boolean, detailed
   if (shot.outcome === 'miss') {
     const to = heard(shot.to[0], shot.to[2]);
     cues.push({ sound: 'miss', gain: Math.max(to.gain, 0.15), pan: to.pan });
+  } else if (shot.outcome === 'friend') {
+    // Everyone nearby hears the "ouch", from where the friend was hit.
+    const to = heard(shot.to[0], shot.to[2]);
+    cues.push({ sound: 'ouch', gain: Math.max(to.gain, 0.25), pan: to.pan });
   } else if (shot.outcome === 'caught') {
     cues.push({ sound: 'caught', gain: 0.6, pan: 0 });
   } else if (detailed) {

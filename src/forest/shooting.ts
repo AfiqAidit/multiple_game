@@ -11,7 +11,7 @@ export const RANGE = 60;
 export type DeerLook = 'doe' | 'stag';
 
 export interface Target {
-  look: DeerLook;
+  look: DeerLook | 'hunter';
   x: number;
   z: number;
   heading: number;
@@ -73,6 +73,11 @@ export const SHAPES: Record<DeerLook, Shape> = {
     eating: 12.08,
   },
 };
+
+/** A hunter on their feet: a column of balls, from the boots to the hood. Height, radius. */
+const HUNTER_BALLS: Ball[] = [
+  [0, 0.3, 0.2], [0, 0.65, 0.22], [0, 1.0, 0.26], [0, 1.3, 0.27], [0, 1.58, 0.22], [0, 1.74, 0.14],
+];
 
 const ramp = (value: number, from: number, to: number) => Math.max(0, Math.min((value - from) / (to - from), 1));
 
@@ -150,7 +155,9 @@ export function traceShot(forest: Forest, from: Point, along: Point, targets: (T
     if (!target) return;
     const x = -Math.sin(target.heading);
     const z = -Math.cos(target.heading);
-    for (const [forward, up, radius] of hitShape(target.look, target.activity, target.elapsed, target.moving)) {
+    const balls =
+      target.look === 'hunter' ? HUNTER_BALLS : hitShape(target.look, target.activity, target.elapsed, target.moving);
+    for (const [forward, up, radius] of balls) {
       const found = toBall(from, along, target.x + x * forward, up, target.z + z * forward, radius);
       if (found < distance) {
         distance = found;

@@ -248,6 +248,8 @@ a deer cannot hide in one place for the whole round.
 
 - Each hunter has **5 bolts**. A bolt that hits a player comes back. Hitting a
   computer deer, or missing, uses it up.
+- **Hitting another hunter** hurts nobody, but the bolt is used up. The friend sees
+  "Ouch!", you see who you hit, and everyone nearby hears a short "ow".
 - **Deer are not told how many bolts are left**, only whether hunters still have
   any.
 - **Head start:** nobody can shoot for the first 20 seconds.

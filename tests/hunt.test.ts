@@ -27,6 +27,7 @@ interface Seat {
   actor: Actor;
   hunger: number;
   meals: number;
+  out: boolean;
 }
 interface Inside {
   round: { game: Game; seats: Seat[]; ticks: number };
@@ -106,6 +107,30 @@ describe('shooting', () => {
     expect(hunters[0].last('shot')!.victim).toBeUndefined();
     expect(hunters[0].last('state')!.hunter!.bolts).toBe(BOLTS - 1);
     expect(hunters[0].last('state')!.actors[game.actors.indexOf(herd[0])][4]).toBe(DOWN);
+  });
+
+  it('wastes the bolt of a hunter who hits a friend, who is not hurt', () => {
+    const { seats, run, fire, hunters, game, room } = hunt(1, 2);
+    const friend = seats[2];
+    // The friend stands in the clearing, in the line of fire.
+    Object.assign(friend.actor.mover, { x: 0, z: START.z - 7, speed: 0 });
+    run(0.1);
+    fire(0);
+    const shot = hunters[0].last('shot')!;
+    expect(shot).toMatchObject({ outcome: 'friend', by: 'Hunter 1', victim: 'Hunter 2' });
+    expect(hunters[0].last('state')!.hunter!.bolts).toBe(BOLTS - 1);
+    // The friend is still standing and can still shoot.
+    expect(friend.actor.down).toBe(false);
+    expect(friend.out).toBe(false);
+    expect(hunters[1].last('shot')).toMatchObject({ outcome: 'friend', victim: 'Hunter 2' });
+    expect(room.playing).toBe(true);
+    expect(game.actors.filter((a) => a.look === 'hunter' && a.down)).toHaveLength(0);
+  });
+
+  it('never lets a hunter hit themselves', () => {
+    const { fire, hunters } = hunt(1, 1);
+    fire(0, 0);
+    expect(hunters[0].last('shot')!.outcome).toBe('miss');
   });
 
   it('gives the bolt back for hitting a real player', () => {
