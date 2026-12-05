@@ -221,8 +221,9 @@ Only the host sees these, in the lobby.
 - **Hunger:** **Slow**, **Normal** or **Fast**. A full bar lasts about 2 minutes,
   90 seconds or 65 seconds without eating.
 - The choices are remembered in the host's browser and used for the next room.
-- **Names:** a small white name floats over each hunter. Trees hide it. Deer are
-  never named.
+- **Names:** a small white name floats over each hunter. Trees hide it. Deer players
+  see their teammates' names in green, when they are within 30 metres. Hunters
+  never see a name over a deer, so it cannot give a player away.
 
 **If others cannot open the address:**
 

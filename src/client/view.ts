@@ -16,6 +16,10 @@ const CAMERA_DISTANCE = 6;
 const HUNTER_EYE = 1.65;
 /** How high above the ground a hunter's name floats. */
 const LABEL_HEIGHT = 2.3;
+/** Where a name floats over each kind of character, and how far away a teammate's name can be read. */
+const LABEL_OVER: Record<Look, number> = { hunter: LABEL_HEIGHT, stag: 2.1, doe: 1.75 };
+const TEAMMATE_RANGE = 30;
+const TEAMMATE_COLOUR = '#9be7a6';
 
 /** How far the third-person camera can sit back before a trunk or rock blocks the view. */
 function clearDistance(obstacles: Obstacle[], from: THREE.Vector3, back: THREE.Vector3): number {
@@ -104,7 +108,7 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
   let darkness = 0;
   const rest = held.position.clone();
 
-  let cast: { figures: Figure[]; labels: Map<number, THREE.Sprite>; you: number; role: Role } | null = null;
+  let cast: { figures: Figure[]; looks: Look[]; labels: Map<number, THREE.Sprite>; you: number; role: Role } | null = null;
   const pivot = new THREE.Vector3();
   const back = new THREE.Vector3();
 
@@ -138,12 +142,12 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
       figures.forEach((figure, i) => {
         const name = names[i];
         if (!name) return;
-        const label = nameLabel(name);
-        label.position.y = LABEL_HEIGHT;
+        const label = nameLabel(name, looks[i] === 'hunter' ? undefined : TEAMMATE_COLOUR);
+        label.position.y = LABEL_OVER[looks[i]];
         figure.root.add(label);
         labels.set(i, label);
       });
-      cast = { figures, labels, you, role };
+      cast = { figures, looks, labels, you, role };
     },
 
     /** Marks the moment a hunter is knocked down. */
@@ -199,9 +203,15 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
           figure.root.position.set(pose.x, 0, pose.z);
           figure.root.rotation.y = pose.heading;
           figure.update(dt, pose);
-          // The name follows a hunter who has been knocked down.
+          // The name follows a character who has been knocked down.
           const label = active.labels.get(i);
-          if (label) label.position.y = pose.down ? 0.9 : LABEL_HEIGHT;
+          if (label) {
+            const look = active.looks[i];
+            label.position.y = pose.down ? 0.9 : LABEL_OVER[look];
+            // A teammate's name can be read only when they are fairly close.
+            const from = watching ?? active.poses[active.you];
+            label.visible = look === 'hunter' || Math.hypot(pose.x - from.x, pose.z - from.z) < TEAMMATE_RANGE;
+          }
         });
         const mine = active.poses[active.you];
         camera.rotation.set(pitch, yaw, 0, 'YXZ');

@@ -643,10 +643,14 @@ export class Room {
       looks: game.actors.map((a) => a.look),
       you: game.actors.indexOf(seat.actor),
       role: seat.role,
-      // Only hunters are named. A name over a deer would give the player away.
-      names: game.actors.map(
-        (actor) => this.round!.seats.find((s) => s.actor === actor && s.role === 'hunter')?.name ?? null,
-      ),
+      // Hunters are named for everyone. Deer players are named only for other deer
+      // players, so teammates can recognise each other and hunters never see a name
+      // over a deer, which would give the player away.
+      names: game.actors.map((actor) => {
+        const owner = this.round!.seats.find((s) => s.actor === actor);
+        const named = owner && (owner.role === 'hunter' || (seat.role === 'deer' && owner !== seat));
+        return named ? owner.name : null;
+      }),
     });
   }
 

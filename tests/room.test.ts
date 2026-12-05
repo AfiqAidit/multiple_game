@@ -162,6 +162,20 @@ describe('a round', () => {
     expect(state.actors.every((a) => a.length === 5 && a.every((n) => typeof n === 'number'))).toBe(true);
   });
 
+  it('names teammates for deer, and never names a deer for a hunter', () => {
+    const { deer, hunter } = started(['A', 'B', 'C', 'H']);
+    const named = (p: typeof hunter) => {
+      const start = p.last('start')!;
+      return { names: start.names.filter(Boolean), own: start.names[start.you] };
+    };
+    // A deer sees the hunter and the other two deer, but no name over its own character.
+    expect(named(deer[0]).names.sort()).toEqual(['B', 'C', 'H']);
+    expect(named(deer[0]).own).toBeNull();
+    expect(named(deer[1]).names.sort()).toEqual(['A', 'C', 'H']);
+    // The hunter sees only the hunters' names.
+    expect(named(hunter).names).toEqual(['H']);
+  });
+
   it('sends 20 updates a second', () => {
     const { deer, run } = started();
     const before = deer[0].inbox.length;

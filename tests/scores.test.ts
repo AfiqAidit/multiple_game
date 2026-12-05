@@ -197,7 +197,12 @@ describe('scores in a room', () => {
     big.players[0].send({ type: 'start' });
     const starts = big.players.map((p) => p.last('start')!);
     expect(starts.filter((s) => s.role === 'hunter')).toHaveLength(6);
-    expect(starts[0].names.filter(Boolean)).toHaveLength(6);
+    // A hunter sees only the hunters' names. A deer also sees the other deer's, but not their own.
+    const hunterStart = starts.find((s) => s.role === 'hunter')!;
+    const deerStart = starts.find((s) => s.role === 'deer')!;
+    expect(hunterStart.names.filter(Boolean)).toHaveLength(6);
+    expect(deerStart.names.filter(Boolean)).toHaveLength(14);
+    expect(deerStart.names[deerStart.you]).toBeNull();
 
     const small = lobby(4);
     small.players[0].send({ type: 'settings', hunters: 6, hunger: 1 });
