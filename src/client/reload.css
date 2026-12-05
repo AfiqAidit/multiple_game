@@ -1,0 +1,30 @@
+/* The ring that fills while a hunter's crossbow is reloading. */
+#crosshair::after,
+.t-fire::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: conic-gradient(#ffc857 calc(var(--reload, 0) * 360deg), #ffffff22 0);
+  /* Leaves only a thin ring of the disc. */
+  -webkit-mask: radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px));
+  mask: radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+#crosshair::after {
+  inset: -14px;
+}
+
+.t-fire {
+  position: relative;
+}
+
+.t-fire::after {
+  inset: -8px;
+}
+
+#crosshair.reloading::after,
+.t-fire.reloading::after {
+  opacity: 1;
+}

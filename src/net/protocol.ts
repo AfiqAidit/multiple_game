@@ -10,6 +10,8 @@ import type { Standing } from './scores';
 export const SOCKET_PATH = '/play';
 export const NAME_LENGTH = 16;
 export const CODE_LENGTH = 4;
+/** Seconds between one hunter's shots. */
+export const RELOAD = 2;
 export const PASSWORD_LENGTH = 64;
 export const MAX_HUNTERS = 6;
 

@@ -11,6 +11,7 @@ import { createView } from '../client/view';
 import { Input } from '../input';
 import {
   CODE_LENGTH,
+  RELOAD,
   type ClientMessage,
   type ServerMessage,
   type Settings,
@@ -18,6 +19,7 @@ import {
 } from '../net/protocol';
 import { Timeline, type Pose } from '../net/timeline';
 import '../style.css';
+import '../client/reload.css';
 import type { Look, Role } from './game';
 import { createHud, MISSION_NAMES } from './hud';
 import { createForest, PLAY_RADIUS } from './layout';
@@ -514,6 +516,7 @@ async function main() {
         deer && !round!.state?.chase ? round!.missions.flatMap((m) => openSpots(forest, m)) : [],
       ),
       watching,
+      dark: (round?.state?.chase ?? 0) > 0,
     });
 
     const state = round?.state;
@@ -551,7 +554,12 @@ async function main() {
       'waiting',
       !hunter || state!.headStart > 0 || state!.chase > 0 || hunter.reload > 0 || hunter.bolts === 0,
     );
+    // How much of the pause between shots has passed, while there is one.
+    const reloaded = hunter && hunter.reload > 0 ? 1 - hunter.reload / RELOAD : undefined;
+    $('crosshair').classList.toggle('reloading', reloaded !== undefined);
+    if (reloaded !== undefined) $('crosshair').style.setProperty('--reload', reloaded.toFixed(2));
     touch?.update({
+      reloaded,
       playing: input.playing,
       role: round?.role ?? null,
       watching: round?.watching !== undefined,

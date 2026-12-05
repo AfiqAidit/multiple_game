@@ -3,6 +3,8 @@ import { PLAY_RADIUS, POND, POND_RADIUS, randomFrom, type Forest, type Placement
 import { fadeNearCamera, type Assets } from './assets';
 
 const HORIZON = '#cfe9e4';
+/** The sky, light and fog when the final chase has made the forest dark. */
+const DARK = { horizon: '#2b1015', top: '#05060d', fog: '#160b10', sky: 0.18, sun: 0.28 };
 
 /** Scenery that can be thinned out, and the share kept in low graphics. */
 interface Thinnable {
@@ -168,12 +170,14 @@ function pond(): { mesh: THREE.Group; update: (time: number) => void } {
   };
 }
 
+const DAY_TOP = '#4f9fe0';
+
 function sky(): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { top: { value: new THREE.Color('#4f9fe0') }, bottom: { value: new THREE.Color(HORIZON) } },
+    uniforms: { top: { value: new THREE.Color(DAY_TOP) }, bottom: { value: new THREE.Color(HORIZON) } },
     vertexShader: `
       varying float height;
       void main() {
@@ -295,6 +299,8 @@ export interface World {
   update: (time: number, focus: THREE.Vector3) => void;
   /** Low graphics drops shadows and some decoration. */
   setQuality: (low: boolean) => void;
+  /** 0 is daylight and 1 is the dark of the final chase. */
+  setDarkness: (amount: number) => void;
 }
 
 export function buildWorld(forest: Forest, assets: Assets): World {
@@ -306,7 +312,8 @@ export function buildWorld(forest: Forest, assets: Assets): World {
   scene.add(dome, ground(forest), water.mesh, berries(forest, assets), fence());
   const thinnable = plant(scene, forest.scenery, assets);
 
-  scene.add(new THREE.HemisphereLight('#dff2ff', '#6d7a3a', 1.5));
+  const skyLight = new THREE.HemisphereLight('#dff2ff', '#6d7a3a', 1.5);
+  scene.add(skyLight);
   const sun = new THREE.DirectionalLight('#ffe9c2', 2.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -315,8 +322,22 @@ export function buildWorld(forest: Forest, assets: Assets): World {
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
 
+  const skyColours = (dome.material as THREE.ShaderMaterial).uniforms as { top: { value: THREE.Color }; bottom: { value: THREE.Color } };
+  const fog = scene.fog as THREE.Fog;
+  const mixed = new THREE.Color();
+
   return {
     scene,
+    setDarkness(amount) {
+      const mix = (day: string, night: string, target: THREE.Color) => target.set(day).lerp(mixed.set(night), amount);
+      mix(DAY_TOP, DARK.top, skyColours.top.value);
+      mix(HORIZON, DARK.horizon, skyColours.bottom.value);
+      mix(HORIZON, DARK.fog, fog.color);
+      fog.near = 28 - 18 * amount;
+      fog.far = 95 - 50 * amount;
+      skyLight.intensity = 1.5 + (DARK.sky - 1.5) * amount;
+      sun.intensity = 2.4 + (DARK.sun - 2.4) * amount;
+    },
     setQuality(low) {
       sun.castShadow = !low;
       for (const { copies, full, keep } of thinnable) copies.count = low ? Math.ceil(full * keep) : full;

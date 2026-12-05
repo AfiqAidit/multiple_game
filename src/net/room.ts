@@ -21,6 +21,7 @@ import {
   ACTIVITIES,
   DOWN,
   MAX_HUNTERS,
+  RELOAD,
   type ActorState,
   type ClientMessage,
   type EndReason,
@@ -40,8 +41,7 @@ export const GRACE = 15;
 /** Seconds without news after which a player's character stops moving. */
 const INPUT_TIMEOUT = 0.6;
 export const BOLTS = 5;
-/** Seconds between one hunter's shots. */
-export const RELOAD = 2;
+export { RELOAD };
 /**
  * Seconds at the start in which nobody can shoot, so that deer players can get
  * into the game before standing still gives them away.

@@ -56,6 +56,8 @@ export interface Frame {
   watching?: { x: number; y: number; z: number };
   /** Mission places to mark on your screen. */
   wanted: ReadonlySet<Spot>;
+  /** Whether the final chase has begun, which turns the forest dark. */
+  dark?: boolean;
 }
 
 export function createView(parent: HTMLElement, forest: Forest, assets: Assets) {
@@ -94,6 +96,8 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
   const effects = createEffects(world.scene);
   /** How far the crossbow is still kicked back after a shot, from 1 to 0. */
   let recoil = 0;
+  /** How dark the forest is now, from 0 (day) to 1. */
+  let darkness = 0;
   const rest = held.position.clone();
 
   let cast: { figures: Figure[]; labels: Map<number, THREE.Sprite>; you: number; role: Role } | null = null;
@@ -157,7 +161,13 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
       effects.bolt(start, new THREE.Vector3(...to), outcome);
     },
 
-    draw({ time, dt, poses, yaw, pitch, wanted, watching }: Frame): void {
+    draw({ time, dt, poses, yaw, pitch, wanted, watching, dark = false }: Frame): void {
+      // Eased, so the light fades over a few seconds instead of switching off.
+      const target = dark ? 1 : 0;
+      if (darkness !== target) {
+        darkness = Math.abs(target - darkness) < 0.005 ? target : darkness + (target - darkness) * Math.min(dt * 1.2, 1);
+        world.setDarkness(darkness);
+      }
       const active = cast && poses ? { ...cast, poses } : null;
       // Someone watching is neither a deer nor a hunter any more.
       const role = watching ? undefined : active?.role;
