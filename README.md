@@ -1,11 +1,11 @@
 # Antler and Arrow (working title)
 
 A browser game for a company game day (about 15 players on Mac and Windows
-laptops). Players hide as deer among computer-controlled deer and complete
-missions, while hunters try to pick them out with only five bolts each.
+laptops). Players hide as deer among computer-controlled deer and eat mushrooms
+to stay alive, while hunters try to pick them out with only five bolts each.
 
 **Current stage: playable game with sound.** Up to 20 people join a room with a
-code. Deer players finish missions among the computer deer, and hunters try to
+code. Deer players eat mushrooms among the computer deer, and hunters try to
 shoot the players with five bolts each. A rehearsal with real people is still to
 come.
 
@@ -34,7 +34,7 @@ else opens the address shown after "For other players". Then:
    again hides them.
 2. The host enters a name and clicks **Create a room**.
 3. Others enter their name and the 4-character room code, then click **Join**.
-4. The host sets hunters and missions if wanted, clicks **Start round**, and
+4. The host sets hunters and hunger speed if wanted, clicks **Start round**, and
    everyone clicks **Enter as deer** or **Enter as hunter**.
 5. After each round the scoreboard appears. Click **Play next round**.
 
@@ -52,9 +52,8 @@ Open the game's address in the phone's browser, then turn the phone sideways
   it draws attention.
 - **Right thumb:** drag anywhere on the right half to look around.
 - **Buttons:** deer get **Use**, **Headbutt** and **Look**. Hunters get **Fire**, and
-  aim with the dot in the middle. The pause button (top right) opens the menu, and
-  **Show list** or **Hide** folds the mission list. The button the corner hint
-  talks about glows.
+  aim with the dot in the middle. The pause button (top right) opens the menu. The
+  button the corner hint talks about glows.
 - **Caught players:** the stick flies the camera, with arrow buttons to rise and
   sink.
 - Both thumbs work at once. The page does not scroll or zoom while you play.
@@ -76,10 +75,8 @@ Only the host sees these, in the lobby.
   picks a new random set.
 - **Choosing by hand:** tap a player's **Deer** or **Hunter** button. The choice
   lasts for one round. **Choose at random** drops it.
-- **Missions:** 0 to 6 of each task, and the **Team goal per deer** (actions the
-  team needs for each deer player). The usual setup is 3, 3, 3, 2 with a goal of 8.
-  Long lists may not fit in 5 minutes. Each place counts once before any counts
-  twice.
+- **Hunger:** **Slow**, **Normal** or **Fast**. A full bar lasts about 2 minutes,
+  90 seconds or 65 seconds without eating.
 - The choices are remembered in the host's browser and used for the next room.
 - **Names:** a small white name floats over each hunter. Trees hide it. Deer are
   never named.
@@ -98,11 +95,12 @@ trust. The connection is not encrypted.
 
 | Side | Wins when |
 | --- | --- |
-| Deer | The team total is full, or they knock down every hunter in the chase |
-| Hunters | Every deer player is caught, the 5 minutes run out, or any hunter survives the chase |
+| Deer | At least one deer lasts the 5 minutes, or they knock down every hunter in the chase |
+| Hunters | Every deer player is caught or has starved, or any hunter survives the chase |
 
-**Missions come first for deer.** Filling the team total is how they win, and
-staying hidden is how they manage it, because caught deer add nothing more.
+**Hunger comes first for deer.** Each deer player's bar drains all the time and
+the deer dies when it is empty. Eating mushrooms is the only way to refill it, so
+a deer cannot hide in one place for the whole round.
 
 - Each hunter has **5 bolts**. A bolt that hits a player comes back. Hitting a
   computer deer, or missing, uses it up.
@@ -120,26 +118,26 @@ staying hidden is how they manage it, because caught deer add nothing more.
 When every hunter's bolts are gone, hunters must **survive for 1 minute**. A deer
 player knocks one down by galloping into them, or by pressing **F** right beside
 them, facing them. The hunter is thrown clear and falls. Hunters run slower than
-deer but turn faster. Missions and the round clock no longer matter once the chase
-starts.
+deer but turn faster. Hunger and the round clock no longer matter once the chase
+starts, and the mushrooms disappear. The forest turns dark red when it begins.
 
 To try it alone, enter the host code and click **Practise the chase**: you start as a
 deer beside a computer hunter who runs away.
 
 ### When a round ends
 
-The round ends **the moment the clock reaches zero**, and hunters win. After a
-deciding shot or knockdown it carries on for 3 seconds so everyone sees it.
+The round ends **the moment the clock reaches zero**, and the deer who are still alive
+win. After a deciding shot, knockdown or starvation it carries on for 3 seconds so everyone sees it.
 
 Suggested for 15 people: 3 hunters and 12 deer. These settings have not been
 balanced by real play. They are at the top of `src/net/room.ts` and
-`src/forest/missions.ts`.
+`src/forest/hunger.ts`.
 
 ## Scoreboard and turns
 
 | Who | Points |
 | --- | --- |
-| Deer | 1 for each mission action, 3 for never being shot, 3 for each hunter knocked down |
+| Deer | 1 for each mushroom, 3 for never being shot or starving, 3 for each hunter knocked down |
 | Hunter | 4 for each player caught, 3 for never being knocked down |
 | Winning side | 5 each |
 
@@ -149,7 +147,7 @@ balanced by real play. They are at the top of `src/net/room.ts` and
 - **Scores are kept by name** while the room is open. Someone who closes their tab
   can rejoin with the same name. A refresh or reconnect keeps the score too.
 - Stopping the host program **erases all scores**. Take a photo of the final board.
-- Someone who drops out of a round keeps points for missions and catches only. A
+- Someone who drops out of a round keeps points for mushrooms and catches only. A
   round in which every deer player left does not count.
 - **Reset scores** (host, two clicks) starts again, for example after a practice
   round.
@@ -169,7 +167,8 @@ A wooden fence, with a bare track inside it, marks where the playing area ends.
 - You hear footsteps and hoofbeats, eating, drinking and antler rubbing nearby,
   shots from anywhere, round signals and a forest background.
 - **Headphones off (default):** nothing plays for your own deer, including the
-  mission chime, so a laptop speaker does not point you out. Tick the box only if
+  chime for your own mushroom, so a laptop speaker does not point you out. The bar
+  flashes green instead, and some phones vibrate. Tick the box only if
   you are really wearing headphones.
 - Deer footsteps are soft and fade quickly with distance. Hunter footsteps can be
   heard by deer within about 24 metres.
@@ -177,12 +176,9 @@ A wooden fence, with a bare track inside it, marks where the playing area ends.
 
 ## During a round
 
-- **Team target:** 8 actions for each deer player, in 5 minutes. Caught players
-  still count towards the target, and what they finished still counts too.
 - **Refreshing the page** puts you back in your place.
-- **If someone drops,** the computer steers their deer. After 15 seconds their
-  remaining missions are removed from the team target, and a dropped hunter's
-  bolts no longer count.
+- **If someone drops,** the computer steers their deer, and its hunger stops
+  draining. A dropped hunter's bolts no longer count.
 - **Joining late:** you wait in the lobby for the next round. Latecomers are not
   made to hunt repeatedly to catch up.
 - **Esc** opens the menu. The round carries on.
@@ -270,29 +266,27 @@ Open http://localhost:5173. Multiplayer works across tabs on this computer.
 `--legacy-peer-deps` works around an error some npm 10 versions raise while
 installing the test tool.
 
-## Missions
+## Hunger and mushrooms
 
-| Task (each deer) | Times | Where | Stand still for |
-| --- | --- | --- | --- |
-| Eat berries | 3 | 3 bushes with red berries | 6 s |
-| Graze | 3 | 3 flower meadows | 6 s |
-| Rub antlers | 3 | 3 dead trees | 3.2 s |
-| Drink | 2 | The pond | 6.6 s |
+- **The bar** is at the bottom centre, for deer only. It is yellow, turns **orange**
+  at 30% and **red and blinking** at 15%. At zero the deer falls over and
+  everyone is told it starved.
+- **Speed:** the host's **Hunger** setting. At **Normal** a full bar lasts about
+  90 seconds. Each mushroom fills 30%, so about 7 mushrooms are needed in 5 minutes.
+- **Mushrooms:** 8 grow at once, in small red-and-white clusters, in 24 possible
+  places. A yellow marker floats over each one on deer screens, and only deer get
+  it. Hunters can see the mushrooms themselves, and a mushroom that disappears
+  shows that someone ate it there.
+- **Eating:** stand beside one, press **E** (or **Use**) and stay still for 2.5
+  seconds. The bar flashes green, there is a short message, and with
+  **Headphones** on a sound plays. A new mushroom grows elsewhere after 20 seconds.
+- **Pretending:** pressing **E** anywhere else just grazes, which does nothing
+  but looks the same as a computer deer. Computer deer never eat mushrooms, but
+  graze and drink all the time, so a player who stops to eat looks like any other.
+- Hunger pauses for a dropped player and during the chase.
 
-Each of the 3 land tasks needs a **different place each time**. That is 11 actions
-on each deer's list. The team needs **8 per deer player** (88 for 11 deer), so
-quicker deer can cover for others. In automated runs, one deer walking without
-pause did 8 in about 2 minutes and all 11 in about 3.
-
-Walk to a coloured marker and press **E**. Your deer turns to face the spot, as
-computer deer do. Moving cancels the activity. Markers and the list appear only on
-your own screen.
-
-Computer deer also stop to eat grass wherever they happen to be, about once a
-minute each. Pressing **E** away from the markers does the same.
-
-**Tab** closes the mission list down to its heading and opens it again. The hint
-at the bottom left appears only when there is something to do where you stand.
+The numbers are in `src/forest/hunger.ts` and have not been tried with real
+players.
 
 ## Controls
 
@@ -305,7 +299,6 @@ at the bottom left appears only when there is something to do where you stand.
 | F | Headbutt |
 | Q | Look around |
 | Click or Space | Hunter: shoot |
-| Tab | Close or open the mission list |
 | M | Sound on or off |
 | Esc | Menu |
 
@@ -331,8 +324,8 @@ npm run build
 | `src/forest/layout.ts` | Map: trees, rocks, pond and activity spots |
 | `src/forest/mover.ts` | Movement shared by players and computer deer, and its speeds |
 | `src/forest/brain.ts` | How computer deer behave |
-| `src/forest/missions.ts` | Mission lists. Round length, task counts and team target are here |
-| `src/forest/hud.ts` | Mission panel, progress bar and messages |
+| `src/forest/hunger.ts` | Hunger, mushrooms and round length. The numbers to tune are here |
+| `src/forest/hud.ts` | Timer, hunger bar, progress bar and messages |
 | `src/forest/game.ts` | The simulation, with no drawing code |
 | `src/forest/shooting.ts` | Where a bolt goes and what it hits |
 | `src/net/scores.ts` | Points, the scoreboard and whose turn it is to hunt |

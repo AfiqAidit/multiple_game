@@ -5,15 +5,18 @@ import { flee } from '../forest/flee';
 import { createGame, stepGame, useSpot, type Actor, type Game, type Role } from '../forest/game';
 import { START } from '../forest/layout';
 import {
-  actionsDone,
-  completeMission,
-  createMissions,
-  DEFAULT_PLAN,
-  planActions,
+  DEFAULT_HUNGER,
+  drain,
+  EAT_SECONDS,
+  eat,
+  feed,
+  grow,
+  mushroomNear,
+  mushroomsOf,
+  plantGarden,
   ROUND_SECONDS,
-  TEAM_PER_DEER,
-  type Mission,
-} from '../forest/missions';
+  type Garden,
+} from '../forest/hunger';
 import { DURATION, FLEEING, keepClear, STAND, turnBetween, headingTowards, type Intent } from '../forest/mover';
 import { direction, EYE_HEIGHT, traceShot, type Point, type Target } from '../forest/shooting';
 import { TICK } from './tick';
@@ -71,7 +74,6 @@ export interface RoomOptions {
   /** A hard-to-guess string, used to take a place back after reconnecting. */
   token: () => string;
   addresses?: string[];
-  teamPerDeer?: number;
   npcHunters?: number;
   /** Allows a round of hunters only, for practising the hunter's view. */
   allowNoDeer?: boolean;
@@ -101,11 +103,14 @@ interface Seat {
   name: string;
   role: Role;
   actor: Actor;
-  missions: Mission[];
+  /** A deer's hunger bar, from 1 (full) to 0 (starved). */
+  hunger: number;
+  /** Mushrooms eaten. */
+  meals: number;
   held: Intent;
   quiet: number;
   use?: Use;
-  /** A deer who has been shot, or a hunter who has been knocked down. */
+  /** A deer who has been shot or starved, or a hunter who has been knocked down. */
   out: boolean;
   /** Set for one tick when a deer presses headbutt during the chase. */
   charge?: boolean;
@@ -131,6 +136,7 @@ interface Round {
   ticks: number;
   left: number;
   history: Moment[];
+  garden: Garden;
   /** Set once the hunters are out of bolts: seconds they still have to survive. */
   chase?: number;
   /** Set once a shot or a knockdown has decided the round. */
@@ -147,7 +153,7 @@ export class Room {
   private host = 0;
   private round: Round | null = null;
   private readonly board = new Scoreboard();
-  private settings: Settings = { hunters: 0, plan: DEFAULT_PLAN, goal: TEAM_PER_DEER };
+  private settings: Settings = { hunters: 0, hunger: DEFAULT_HUNGER };
   /** The hunters the host chose for the next round, or null to choose at random. */
   private picks: Set<number> | null = null;
 
@@ -244,9 +250,7 @@ export class Room {
         return;
       }
       if (message.type === 'settings') {
-        const { hunters, plan, goal } = message;
-        // The team cannot be asked for more than the lists hold.
-        this.settings = { hunters, plan, goal: Math.max(1, Math.min(goal, planActions(plan))) };
+        this.settings = { hunters: message.hunters, hunger: message.hunger };
       } else if (message.type === 'pick') {
         if (!this.pick(member, message.player)) return;
       } else if (message.type === 'shuffle') {
@@ -330,7 +334,8 @@ export class Room {
         name: m.name,
         role: m.role,
         actor: game.seats[i],
-        missions: m.role === 'deer' ? createMissions(this.settings.plan) : [],
+        hunger: 1,
+        meals: 0,
         held: STAND,
         quiet: 0,
         out: false,
@@ -340,7 +345,7 @@ export class Room {
         knockdowns: 0,
       }),
     );
-    this.round = { game, seats, ticks: 0, left: ROUND_SECONDS, history: [] };
+    this.round = { game, seats, ticks: 0, left: ROUND_SECONDS, history: [], garden: plantGarden(game.forest, random) };
     if (this.options.chasePractice) this.setUpChase(this.round);
     this.remember(this.round);
     this.sendLobby();
@@ -363,7 +368,9 @@ export class Room {
       if (seat.use) {
         seat.charge = seat.use === 'headbutt';
         const use =
-          seat.use === 'use' ? useSpot(game.forest, seat.actor.mover) : { activity: seat.use };
+          seat.use === 'use'
+            ? useSpot(game.forest, seat.actor.mover, mushroomsOf(game.forest, round.garden))
+            : { activity: seat.use };
         intent = { ...intent, ...use };
         seat.use = undefined;
       }
@@ -378,11 +385,7 @@ export class Room {
     }
     stepGame(game, intents, TICK);
     // Once the chase starts only the chase decides the round.
-    if (!round.over && round.chase === undefined) {
-      for (const seat of seats) {
-        if (seat.actor.controlled) completeMission(seat.missions, game.forest, seat.actor.mover);
-      }
-    }
+    if (!round.over && round.chase === undefined) this.feed(round);
     if (!round.over && round.chase !== undefined) this.tackle(round);
     for (const seat of seats) seat.charge = false;
     round.ticks++;
@@ -413,8 +416,6 @@ export class Room {
         if (chasing) return 'survived';
         return deer.some((s) => s.out) ? 'caught' : 'abandoned';
       }
-      const { done, target } = this.team(round);
-      if (!chasing && done >= target) return 'complete';
     }
     const hunters = round.seats.filter((s) => s.role === 'hunter');
     if (this.options.chasePractice) {
@@ -428,7 +429,34 @@ export class Room {
       if (chasing) return round.chase! <= 0 ? 'survived' : undefined;
       if (this.boltsLeft(round) === 0) return deer.length > 0 ? 'chase' : 'out-of-bolts';
     }
-    return round.left <= 0 ? 'time' : undefined;
+    // Deer win by lasting the whole round. With no deer players it is only practice.
+    if (round.left > 0) return undefined;
+    return deer.length > 0 ? 'lasted' : 'time';
+  }
+
+  /** Hunger and mushrooms: everyone gets hungrier, and a deer beside a mushroom eats it. */
+  private feed(round: Round): void {
+    const { forest } = round.game;
+    grow(round.garden, forest, TICK, this.options.random);
+    for (const seat of round.seats) {
+      if (seat.role !== 'deer' || seat.out || !seat.actor.controlled || !this.here(seat)) continue;
+      seat.hunger = drain(seat.hunger, TICK, this.settings.hunger);
+      const { mover } = seat.actor;
+      if (mover.activity === 'graze' && DURATION.graze - mover.activityLeft >= EAT_SECONDS) {
+        const growing = mushroomsOf(forest, round.garden);
+        const index = mushroomNear(growing, mover);
+        if (index >= 0) {
+          eat(round.garden, round.garden.growing[index]);
+          seat.hunger = feed(seat.hunger);
+          seat.meals++;
+        }
+      }
+      if (seat.hunger <= 0) {
+        seat.out = true;
+        this.fell(seat.actor);
+        this.broadcast({ type: 'starved', name: seat.name, at: [round2(mover.x), 1, round2(mover.z)] });
+      }
+    }
   }
 
   private startChase(round: Round): void {
@@ -570,39 +598,19 @@ export class Room {
     });
   }
 
-  /**
-   * The team's progress. Deer who have gone keep their work but are no longer
-   * expected to do more. Deer who were shot are still counted in the target, so
-   * catching them helps the hunters.
-   */
-  private team(round: Round): { done: number; target: number } {
-    const perDeer = this.options.teamPerDeer ?? this.settings.goal;
-    let done = 0;
-    let target = 0;
-    for (const seat of round.seats) {
-      if (seat.role !== 'deer') continue;
-      const finished = actionsDone(seat.missions);
-      done += finished;
-      target += seat.out || this.here(seat) ? perDeer : finished;
-    }
-    return { done, target };
-  }
-
   private finish(round: Round, reason: EndReason): void {
-    // Show the final progress before the result.
+    // Show the final state before the result.
     this.sendState(round);
-    const { done, target } = this.team(round);
     const winner = winnerOf(reason);
     // A round nobody could win scores nothing and uses up nobody's turn.
     const counts = reason !== 'abandoned';
     const results = round.seats.map((s) => {
-      const missions = actionsDone(s.missions);
-      const { role, out, catches, knockdowns } = s;
-      const performance = { role, missions, out, catches, knockdowns, present: this.here(s) };
+      const { role, meals, out, catches, knockdowns } = s;
+      const performance = { role, meals, out, catches, knockdowns, present: this.here(s) };
       return {
         name: s.name,
         role,
-        done: missions,
+        meals,
         caught: out,
         catches,
         points: counts ? roundPoints(performance, winner) : 0,
@@ -612,7 +620,7 @@ export class Room {
     this.round = null;
     // The next round is random again unless the host chooses once more.
     this.picks = null;
-    this.broadcast({ type: 'end', reason, done, target, results });
+    this.broadcast({ type: 'end', reason, meals: results.reduce((sum, r) => sum + r.meals, 0), results });
     // Free the places of anyone who did not come back during the round.
     for (const member of [...this.members.values()]) {
       if (!member.client && member.gone >= GRACE) this.members.delete(member.id);
@@ -628,7 +636,6 @@ export class Room {
       looks: game.actors.map((a) => a.look),
       you: game.actors.indexOf(seat.actor),
       role: seat.role,
-      plan: this.settings.plan,
       // Only hunters are named. A name over a deer would give the player away.
       names: game.actors.map(
         (actor) => this.round!.seats.find((s) => s.actor === actor && s.role === 'hunter')?.name ?? null,
@@ -646,18 +653,22 @@ export class Room {
         down ? DOWN : ACTIVITIES.indexOf(mover.activity),
       ],
     );
-    const team = this.team(round);
     const time = round.ticks * TICK;
     const hunting = round.seats.some((s) => s.role === 'hunter');
     const armed = hunting ? this.boltsLeft(round) > 0 : undefined;
     const chase = round2(round.chase ?? 0);
+    // The chase is about the hunters, so the mushrooms are gone by then.
+    const mushrooms = (chase > 0 ? [] : mushroomsOf(round.game.forest, round.garden)).map(
+      (m): [number, number] => [round2(m.x), round2(m.z)],
+    );
     const headStart = round2(this.headStartLeft(round));
     for (const seat of round.seats) {
       const own =
         seat.role === 'deer'
           ? {
               deer: {
-                places: seat.missions.map((m) => m.places),
+                hunger: round2(seat.hunger),
+                meals: seat.meals,
                 activityLeft: round2(seat.actor.mover.activityLeft),
                 caught: seat.out,
               },
@@ -665,7 +676,7 @@ export class Room {
           : { hunter: { bolts: seat.bolts, reload: round2(seat.reload), down: seat.out } };
       this.members
         .get(seat.memberId)
-        ?.client?.send({ type: 'state', time, left: round.left, actors, team, armed, chase, headStart, ...own });
+        ?.client?.send({ type: 'state', time, left: round.left, actors, mushrooms, armed, chase, headStart, ...own });
     }
   }
 

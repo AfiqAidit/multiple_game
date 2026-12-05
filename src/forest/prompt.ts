@@ -1,19 +1,10 @@
 // The one short hint at the bottom left. It appears only when there is something
 // to do right here, or something that is about to change. Everything else is in
 // "How to play".
-import { spotNear } from './game';
-import type { Forest, SpotKind } from './layout';
-import { openSpots, type Mission } from './missions';
+import { mushroomNear, type Point } from './hunger';
 
 /** How close to a hunter the headbutt hint appears, in metres. */
 export const HEADBUTT_HINT = 2.4;
-
-const ACTIONS: Record<SpotKind, string> = {
-  berries: 'Eat berries',
-  pond: 'Drink',
-  meadow: 'Graze',
-  scratch: 'Rub antlers',
-};
 
 export interface Prompt {
   key?: string;
@@ -28,12 +19,13 @@ export interface Situation {
   chase: number;
   /** Your deer, while it is still in the round. Absent for hunters. */
   deer?: { x: number; z: number; busy: boolean };
-  missions: Mission[];
+  /** The mushrooms growing now. */
+  mushrooms: Point[];
   /** Hunters still standing. */
   hunters: { x: number; z: number }[];
 }
 
-export function promptFor(forest: Forest, { headStart, chase, deer, missions, hunters }: Situation): Prompt | null {
+export function promptFor({ headStart, chase, deer, mushrooms, hunters }: Situation): Prompt | null {
   if (deer && chase > 0) {
     const near = hunters.some((h) => Math.hypot(h.x - deer.x, h.z - deer.z) < HEADBUTT_HINT);
     return near ? { key: 'F', text: 'Headbutt' } : null;
@@ -41,11 +33,7 @@ export function promptFor(forest: Forest, { headStart, chase, deer, missions, hu
   if (deer) {
     // The progress bar covers an activity that is already under way.
     if (deer.busy) return null;
-    const spot = spotNear(forest, deer);
-    if (spot) {
-      const counts = missions.some((m) => openSpots(forest, m).includes(spot));
-      return { key: 'E', text: ACTIONS[spot.kind], note: counts ? undefined : 'already counted' };
-    }
+    if (mushroomNear(mushrooms, deer) >= 0) return { key: 'E', text: 'Eat mushroom' };
   }
   const wait = Math.ceil(headStart);
   return wait > 0 ? { text: `Shooting opens in ${wait} s` } : null;

@@ -86,30 +86,16 @@ html.touch #options label {
   pointer-events: auto;
 }
 
-/* The mission list stays readable, and its fold button stays tappable, above the layer. */
-html.touch #missions {
+/* The timer stays readable above the layer. */
+html.touch #status {
   top: var(--top, max(14px, env(safe-area-inset-top)));
   left: max(14px, env(safe-area-inset-left));
-  width: min(250px, calc(100vw - 150px));
-  padding: 8px 10px;
-}
-
-html.touch #list li {
-  font-size: 12.5px;
-}
-
-html.touch #fold {
-  min-width: 72px;
-  min-height: 44px;
-  font-size: 13px;
-}
-
-html.touch #missions.closed {
-  min-width: 0;
+  padding: 6px 12px;
 }
 
 /* Above the layer only while playing: the menu must cover them. */
-html.touch.playing #missions,
+html.touch.playing #status,
+html.touch.playing #hunger,
 html.touch.playing #toast,
 html.touch.playing #prompt,
 html.touch.playing #quiver,
@@ -343,5 +329,21 @@ html.touch #progress {
   .t-button.hot {
     animation: none;
     box-shadow: 0 0 0 5px #ffc85744;
+  }
+}
+
+/* The hunger bar sits bottom centre. In portrait the buttons would cover it, so it rises above them. */
+html.touch #hunger {
+  bottom: max(18px, env(safe-area-inset-bottom));
+}
+
+@media (orientation: portrait) {
+  html.touch #hunger {
+    bottom: calc(max(22px, env(safe-area-inset-bottom)) + 164px);
+    width: min(300px, 56vw);
+  }
+
+  html.touch #progress {
+    bottom: calc(max(22px, env(safe-area-inset-bottom)) + 200px);
   }
 }

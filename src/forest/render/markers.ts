@@ -1,53 +1,50 @@
-// Floating markers over the places your unfinished missions can be done. Only
-// your own screen draws them.
+// Floating markers over the mushrooms, so a deer can find one from anywhere. Only
+// deer players see them: they are drawn on top of the trees.
 import * as THREE from 'three';
-import type { Forest, Spot, SpotKind } from '../layout';
 
-export const SPOT_COLOURS: Record<SpotKind, string> = {
-  pond: '#4cc3ff',
-  berries: '#ff5d73',
-  meadow: '#c795ff',
-  scratch: '#ffa53d',
-};
-
-const HEIGHT: Record<SpotKind, number> = { pond: 3, berries: 4, meadow: 3, scratch: 6.4 };
+const COLOUR = '#ffd95a';
+const HEIGHT = 2.6;
 
 export interface Markers {
   group: THREE.Group;
-  update: (time: number, viewer: THREE.Vector3, wanted: ReadonlySet<Spot>) => void;
+  update: (time: number, viewer: THREE.Vector3, places: readonly { x: number; z: number }[]) => void;
 }
 
-export function createMarkers(forest: Forest): Markers {
-  const geometry = new THREE.OctahedronGeometry(0.42);
+export function createMarkers(): Markers {
+  const geometry = new THREE.OctahedronGeometry(0.34);
   const group = new THREE.Group();
-  const items = forest.spots.map((spot) => {
-    // Drawn on top of the trees, so a marker can be found from anywhere.
-    const material = (color: string, opacity: number) =>
-      new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, fog: false });
-    const mesh = new THREE.Mesh(geometry, material(SPOT_COLOURS[spot.kind], 0.92));
+  const material = (color: string, opacity: number) =>
+    new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, fog: false });
+  const items: THREE.Group[] = [];
+
+  const make = () => {
+    const mesh = new THREE.Mesh(geometry, material(COLOUR, 0.92));
     const edge = new THREE.Mesh(geometry, material('#ffffff', 0.55));
     edge.scale.setScalar(1.35);
     edge.renderOrder = 10;
     mesh.renderOrder = 11;
     const marker = new THREE.Group();
     marker.add(edge, mesh);
-    marker.scale.y = 1.4;
     group.add(marker);
-    return { spot, marker };
-  });
+    items.push(marker);
+    return marker;
+  };
 
   return {
     group,
-    update(time, viewer, wanted) {
-      for (const { spot, marker } of items) {
-        marker.visible = wanted.has(spot);
-        const distance = Math.hypot(viewer.x - spot.x, viewer.z - spot.z);
+    update(time, viewer, places) {
+      while (items.length < places.length) make();
+      items.forEach((marker, i) => {
+        const place = places[i];
+        marker.visible = place !== undefined;
+        if (!place) return;
+        const distance = Math.hypot(viewer.x - place.x, viewer.z - place.z);
         // Grow with distance so far markers stay easy to see.
         const scale = THREE.MathUtils.clamp(distance / 22, 0.55, 1.7);
         marker.scale.set(scale, scale * 1.4, scale);
-        marker.position.set(spot.x, HEIGHT[spot.kind] + Math.sin(time * 2.2) * 0.18, spot.z);
+        marker.position.set(place.x, HEIGHT + Math.sin(time * 2.2 + i) * 0.15, place.z);
         marker.rotation.y = time * 1.2;
-      }
+      });
     },
   };
 }

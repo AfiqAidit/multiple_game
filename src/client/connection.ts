@@ -1,5 +1,4 @@
 // A line to a room: over the network, or to a practice room inside this page.
-import { ACTIONS } from '../forest/missions';
 import { SOCKET_PATH, type ClientMessage, type ServerMessage } from '../net/protocol';
 import { Room } from '../net/room';
 import { TICK } from '../net/tick';
@@ -52,7 +51,6 @@ export function connectPractice(
   const room = new Room('PRACTICE', {
     random: Math.random,
     token: () => 'practice',
-    teamPerDeer: ACTIONS,
     npcHunters: role === 'deer' ? 1 : 0,
     allowNoDeer: true,
     allowNoHunter: true,

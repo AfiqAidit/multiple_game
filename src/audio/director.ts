@@ -3,7 +3,7 @@
 //
 // On a game day people sit near each other, and a laptop speaker can give a
 // player away. So without headphones, nothing is played for your own deer: not
-// its steps, not its eating and not the mission chime.
+// its steps, not its eating and not the chime for your own mushroom.
 import type { Look, Role } from '../forest/game';
 import type { Activity } from '../forest/layout';
 import type { EndReason, ServerMessage } from '../net/protocol';
@@ -15,7 +15,7 @@ export type Sound =
   // Shooting.
   | 'shot' | 'miss' | 'reloaded' | 'caught' | 'ordinary'
   // The round.
-  | 'start' | 'open' | 'tick' | 'mission' | 'win' | 'lose';
+  | 'start' | 'open' | 'tick' | 'meal' | 'win' | 'lose';
 
 export interface Cue {
   sound: Sound;
@@ -47,7 +47,7 @@ export interface Scene {
   watching: boolean;
   /** Your own crossbow, for hunters. */
   crossbow?: { bolts: number; reload: number };
-  missionsDone: number;
+  meals: number;
   listener: Listener;
   headphones: boolean;
 }
@@ -118,7 +118,7 @@ export function createDirector() {
         if (now <= 10 && now > 0 && Math.ceil(now) < Math.ceil(then)) everyone('tick', 0.5);
         const reloaded = (before.crossbow?.reload ?? 0) > 0 && scene.crossbow?.reload === 0;
         if (reloaded && scene.crossbow!.bolts > 0) everyone('reloaded', 0.5);
-        if (scene.headphones && scene.missionsDone > before.missionsDone) everyone('mission', 0.7);
+        if (scene.headphones && scene.meals > before.meals) everyone('meal', 0.8);
       }
 
       const walkers: { index: number; distance: number }[] = [];
@@ -206,7 +206,7 @@ export function shotCues(shot: Shot, listener: Listener, mine: boolean, detailed
   return cues;
 }
 
-const DEER_WINS: EndReason[] = ['complete', 'hunted-down', 'hunters-left'];
+const DEER_WINS: EndReason[] = ['lasted', 'hunted-down', 'hunters-left'];
 
 /** The sound at the end of a round, depending on which side you were on. */
 export function endCues(reason: EndReason, role: Role): Cue[] {

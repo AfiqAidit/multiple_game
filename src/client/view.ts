@@ -1,11 +1,12 @@
 // Everything drawn in 3D: the forest, the characters in a round and the camera.
 import * as THREE from 'three';
 import type { Look, Role } from '../forest/game';
-import type { Forest, Obstacle, Spot } from '../forest/layout';
+import type { Forest, Obstacle } from '../forest/layout';
 import { Figure } from '../forest/render/actors';
 import { treeFade, type Assets } from '../forest/render/assets';
 import { nameLabel } from '../forest/render/label';
 import { createMarkers } from '../forest/render/markers';
+import { createMushrooms } from '../forest/render/mushrooms';
 import { buildWorld } from '../forest/render/scenery';
 import type { Vector } from '../net/protocol';
 import type { Pose } from '../net/timeline';
@@ -54,8 +55,10 @@ export interface Frame {
   pitch: number;
   /** Set once you are out of the round: a camera you fly around freely. */
   watching?: { x: number; y: number; z: number };
-  /** Mission places to mark on your screen. */
-  wanted: ReadonlySet<Spot>;
+  /** Where the mushrooms are growing. */
+  mushrooms: readonly { x: number; z: number }[];
+  /** Whether to float a marker over each, which only deer players get. */
+  mark: boolean;
   /** Whether the final chase has begun, which turns the forest dark. */
   dark?: boolean;
 }
@@ -70,13 +73,14 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 250);
   const held = viewModel(assets);
   camera.add(held);
-  const markers = createMarkers(forest);
+  const markers = createMarkers();
+  const mushrooms = createMushrooms();
   // A ring only you can see, so you do not lose your own deer in the herd.
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.7, 0.82, 40).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.8, depthWrite: false }),
   );
-  world.scene.add(camera, markers.group, ring);
+  world.scene.add(camera, markers.group, mushrooms.group, ring);
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
@@ -161,7 +165,7 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
       effects.bolt(start, new THREE.Vector3(...to), outcome);
     },
 
-    draw({ time, dt, poses, yaw, pitch, wanted, watching, dark = false }: Frame): void {
+    draw({ time, dt, poses, yaw, pitch, mushrooms: growing, mark, watching, dark = false }: Frame): void {
       // Eased, so the light fades over a few seconds instead of switching off.
       const target = dark ? 1 : 0;
       if (darkness !== target) {
@@ -217,7 +221,8 @@ export function createView(parent: HTMLElement, forest: Forest, assets: Assets) 
         }
       }
 
-      markers.update(time, pivot, wanted);
+      mushrooms.update(time, growing);
+      markers.update(time, pivot, mark ? growing : []);
       world.update(time, pivot);
       renderer.render(world.scene, camera);
     },

@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createForest, POND } from '../src/forest/layout';
-import { createMissions } from '../src/forest/missions';
+import { EAT_REACH } from '../src/forest/hunger';
 import { promptFor, type Situation } from '../src/forest/prompt';
 
-const forest = createForest();
-const atPond = { x: POND.x + POND.stand, z: POND.z, busy: false };
+const mushroom = { x: 10, z: 10 };
+const beside = { x: mushroom.x + EAT_REACH - 0.2, z: mushroom.z, busy: false };
 const nowhere = { x: 0, z: 14, busy: false };
 
 const ask = (extra: Partial<Situation> = {}) =>
-  promptFor(forest, { headStart: 0, chase: 0, deer: nowhere, missions: createMissions(), hunters: [], ...extra });
+  promptFor({ headStart: 0, chase: 0, deer: nowhere, mushrooms: [mushroom], hunters: [], ...extra });
 
 describe('the hint at the bottom left', () => {
   it('shows nothing while there is nothing to do', () => {
@@ -17,22 +16,13 @@ describe('the hint at the bottom left', () => {
     expect(ask({ deer: undefined })).toBeNull();
   });
 
-  it('offers the activity when a deer is close to a mission', () => {
-    expect(ask({ deer: atPond })).toEqual({ key: 'E', text: 'Drink', note: undefined });
-  });
-
-  it('says when a place no longer counts', () => {
-    const missions = createMissions();
-    const bush = forest.spots.findIndex((s) => s.kind === 'berries');
-    const { x, z, stand } = forest.spots[bush];
-    const deer = { x: x + stand, z, busy: false };
-    expect(ask({ deer, missions })).toMatchObject({ text: 'Eat berries', note: undefined });
-    missions[0].places.push(bush);
-    expect(ask({ deer, missions })).toMatchObject({ key: 'E', note: 'already counted' });
+  it('offers to eat when a deer is beside a mushroom', () => {
+    expect(ask({ deer: beside })).toEqual({ key: 'E', text: 'Eat mushroom' });
+    expect(ask({ deer: { ...beside, x: mushroom.x + EAT_REACH + 1 } })).toBeNull();
   });
 
   it('hides while the activity is under way', () => {
-    expect(ask({ deer: { ...atPond, busy: true } })).toBeNull();
+    expect(ask({ deer: { ...beside, busy: true } })).toBeNull();
   });
 
   it('counts down to the first shot, for both sides', () => {
@@ -41,7 +31,7 @@ describe('the hint at the bottom left', () => {
   });
 
   it('offers a headbutt only beside a hunter during the chase', () => {
-    expect(ask({ chase: 30, deer: atPond, hunters: [{ x: 30, z: 30 }] })).toBeNull();
+    expect(ask({ chase: 30, deer: beside, hunters: [{ x: 30, z: 30 }] })).toBeNull();
     expect(ask({ chase: 30, hunters: [{ x: 1.5, z: 14 }] })).toEqual({ key: 'F', text: 'Headbutt' });
     expect(ask({ chase: 30, deer: undefined, hunters: [{ x: 0, z: 14 }] })).toBeNull();
   });

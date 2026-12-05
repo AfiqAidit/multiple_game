@@ -52,7 +52,7 @@ export function createSound(): Audio & { toggle(): boolean } {
   volume.addEventListener('change', () => {
     volume.blur();
     // A sample, so the new volume can be heard.
-    audio.play([{ sound: 'mission', gain: 0.7, pan: 0 }]);
+    audio.play([{ sound: 'meal', gain: 0.7, pan: 0 }]);
   });
   headphones.addEventListener('change', () => {
     settings.headphones = headphones.checked;

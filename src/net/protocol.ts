@@ -3,7 +3,7 @@
 // does not help a hunter.
 import type { Look, Role } from '../forest/game';
 import type { Activity } from '../forest/layout';
-import { KINDS, MAX_TASK, planActions, type Plan } from '../forest/missions';
+import type { HungerSetting } from '../forest/hunger';
 import type { Standing } from './scores';
 
 /** Path of the game connection on the web server. */
@@ -19,10 +19,8 @@ export const MAX_HUNTERS = 6;
 export interface Settings {
   /** Hunters chosen at random each round. 0 picks a number to suit the group. */
   hunters: number;
-  /** How many times each task is on every deer's list. */
-  plan: Plan;
-  /** Actions the team needs for each deer player. */
-  goal: number;
+  /** How fast deer get hungry: 0 slow, 1 normal, 2 fast. */
+  hunger: HungerSetting;
 }
 
 export type Use = 'use' | 'headbutt' | 'look';
@@ -77,8 +75,8 @@ export type ActorState = [number, number, number, number, number];
 export interface Result {
   name: string;
   role: Role;
-  /** Mission actions a deer finished. */
-  done: number;
+  /** Mushrooms a deer ate. */
+  meals: number;
   /** Whether a deer was shot, or a hunter knocked down. */
   caught: boolean;
   /** Deer players a hunter shot. */
@@ -88,12 +86,13 @@ export interface Result {
 }
 
 /**
- * How a round ended. Deer win with `complete`, `hunted-down` or `hunters-left`.
- * Hunters win with `caught`, `survived` or `time`. `out-of-bolts` ends a
- * practice round with no deer players. Nobody wins `abandoned`.
+ * How a round ended. Deer win with `lasted`, `hunted-down` or `hunters-left`.
+ * Hunters win with `caught` (every deer player shot or starved) or `survived`.
+ * `time` and `out-of-bolts` end a practice round with no deer players. Nobody
+ * wins `abandoned`.
  */
 export type EndReason =
-  | 'complete'
+  | 'lasted'
   | 'hunted-down'
   | 'hunters-left'
   | 'caught'
@@ -125,8 +124,6 @@ export type ServerMessage =
       /** Which of the characters is yours. */
       you: number;
       role: Role;
-      /** The deer's missions for this round. */
-      plan: Plan;
       /** Names of the hunting players, by character. Deer are never named. */
       names: (string | null)[];
     }
@@ -136,7 +133,8 @@ export type ServerMessage =
       time: number;
       left: number;
       actors: ActorState[];
-      team: { done: number; target: number };
+      /** Where the mushrooms are growing now. Everyone can see them. */
+      mushrooms: [number, number][];
       /**
        * Whether any hunter can still shoot. Deer are not told how many bolts are
        * left. Absent when no player is hunting.
@@ -146,8 +144,8 @@ export type ServerMessage =
       chase: number;
       /** Seconds until hunters may start shooting. */
       headStart: number;
-      /** Only sent to deer: their own progress, as spot numbers for each task. */
-      deer?: { places: number[][]; activityLeft: number; caught: boolean };
+      /** Only sent to deer: their own hunger (0 to 1) and how many mushrooms they have eaten. */
+      deer?: { hunger: number; meals: number; activityLeft: number; caught: boolean };
       /** Only sent to hunters: their own crossbow, and whether they were knocked down. */
       hunter?: { bolts: number; reload: number; down: boolean };
     }
@@ -157,6 +155,12 @@ export type ServerMessage =
       hunter: string;
       by: string;
       /** Where the hunter was struck. */
+      at: Vector;
+    }
+  | {
+      /** A deer player's hunger bar ran out. */
+      type: 'starved';
+      name: string;
       at: Vector;
     }
   | {
@@ -174,8 +178,8 @@ export type ServerMessage =
   | {
       type: 'end';
       reason: EndReason;
-      done: number;
-      target: number;
+      /** Mushrooms eaten by all deer players. */
+      meals: number;
       results: Result[];
     }
   | { type: 'unlocked' }
@@ -186,18 +190,6 @@ const clamp = (value: number) => Math.max(-1, Math.min(1, value));
 
 const whole = (value: unknown, most: number): value is number =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= most;
-
-function parsePlan(value: unknown): Plan | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const given = value as Record<string, unknown>;
-  const plan = { berries: 0, meadow: 0, scratch: 0, pond: 0 };
-  for (const kind of KINDS) {
-    const times = given[kind];
-    if (!whole(times, MAX_TASK)) return null;
-    plan[kind] = times;
-  }
-  return planActions(plan) > 0 ? plan : null;
-}
 
 export function cleanName(name: string): string {
   const printable = name.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
@@ -234,11 +226,8 @@ export function parseClientMessage(data: unknown): ClientMessage | null {
     case 'reset-scores':
       return { type: m.type };
     case 'settings': {
-      const plan = parsePlan(m.plan);
-      if (!plan || !whole(m.hunters, MAX_HUNTERS) || !Number.isInteger(m.goal)) return null;
-      // The goal for each deer cannot be more than one deer's list.
-      const goal = Math.max(1, Math.min(m.goal as number, planActions(plan)));
-      return { type: 'settings', hunters: m.hunters, plan, goal };
+      if (!whole(m.hunters, MAX_HUNTERS) || !whole(m.hunger, 2)) return null;
+      return { type: 'settings', hunters: m.hunters, hunger: m.hunger as HungerSetting };
     }
     case 'shoot':
       if (!finite(m.yaw) || !finite(m.pitch) || !finite(m.at)) return null;

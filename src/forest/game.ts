@@ -1,5 +1,6 @@
 // The whole forest simulation. No drawing code, so a game server can run it.
 import { createBrain, think, type Brain } from './brain';
+import { mushroomNear, type Point } from './hunger';
 import { createForest, randomFrom, START, type Forest, type Spot } from './layout';
 import { createMover, DEER, HUNTER, keepClear, moveBody, separate, STAND, type Intent, type Mover } from './mover';
 
@@ -101,8 +102,13 @@ export function spotNear(forest: Forest, mover: { x: number; z: number }, margin
   return forest.spots.filter((spot) => beyond(spot) < margin).sort((a, b) => beyond(a) - beyond(b))[0];
 }
 
-/** What the "use" key does where the deer is standing: the same as a computer deer would. */
-export function useSpot(forest: Forest, mover: Mover): Pick<Intent, 'activity' | 'look'> {
+/**
+ * What the "use" key does where the deer is standing: eat a mushroom if one is
+ * in reach, otherwise the same as a computer deer would.
+ */
+export function useSpot(forest: Forest, mover: Mover, mushrooms: readonly Point[] = []): Pick<Intent, 'activity' | 'look'> {
+  const mushroom = mushrooms[mushroomNear(mushrooms, mover)];
+  if (mushroom) return { activity: 'graze', look: mushroom };
   const spot = spotNear(forest, mover);
   return spot ? { activity: spot.activity, look: spot } : { activity: 'graze' };
 }

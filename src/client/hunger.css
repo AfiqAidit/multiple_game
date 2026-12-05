@@ -1,0 +1,77 @@
+/* The round timer, and the hunger bar at the bottom centre. */
+#status {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  min-width: 96px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #10151dcc;
+  pointer-events: none;
+}
+
+#status time {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#hunger {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(340px, 52vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#hunger::before {
+  content: '🍄';
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* The bar sits in a dark trough, so it can be read over any part of the forest. */
+#hunger {
+  --fill: #ffc857;
+}
+
+#hunger-fill {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--fill);
+  box-shadow: 0 0 0 3px #10151dcc;
+  transition: width 0.25s linear, background-color 0.25s;
+}
+
+#hunger[data-level='low'] {
+  --fill: #ff8a3d;
+}
+
+#hunger[data-level='critical'] {
+  --fill: #ff4d4d;
+  animation: starving 0.55s steps(2, jump-none) infinite;
+}
+
+/* Eating a mushroom flashes the bar green. */
+#hunger[data-fed] {
+  --fill: #6fcf7f;
+  animation: none;
+}
+
+@keyframes starving {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #hunger[data-level='critical'] {
+    animation: none;
+  }
+}

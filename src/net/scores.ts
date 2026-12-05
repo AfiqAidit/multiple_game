@@ -3,8 +3,8 @@ import type { Role } from '../forest/game';
 import { MAX_HUNTERS, type EndReason } from './protocol';
 
 export const POINTS = {
-  /** A deer, for each mission action finished. */
-  mission: 1,
+  /** A deer, for each mushroom eaten. */
+  meal: 1,
   /** A deer who was never shot. */
   escape: 3,
   /** A deer, for each hunter knocked down in the chase. */
@@ -26,15 +26,15 @@ export function hunterCount(setting: number, players: number): number {
 }
 
 export function winnerOf(reason: EndReason): Role | null {
-  if (reason === 'complete' || reason === 'hunted-down' || reason === 'hunters-left') return 'deer';
-  if (reason === 'caught' || reason === 'survived' || reason === 'time') return 'hunter';
+  if (reason === 'lasted' || reason === 'hunted-down' || reason === 'hunters-left') return 'deer';
+  if (reason === 'caught' || reason === 'survived') return 'hunter';
   return null;
 }
 
 export interface Performance {
   role: Role;
-  missions: number;
-  /** Shot, for a deer. Knocked down, for a hunter. */
+  meals: number;
+  /** Shot or starved, for a deer. Knocked down, for a hunter. */
   out: boolean;
   catches: number;
   knockdowns: number;
@@ -46,7 +46,7 @@ export interface Performance {
 export function roundPoints(p: Performance, winner: Role | null): number {
   const deer = p.role === 'deer';
   let points = deer
-    ? p.missions * POINTS.mission + p.knockdowns * POINTS.knockdown
+    ? p.meals * POINTS.meal + p.knockdowns * POINTS.knockdown
     : p.catches * POINTS.catch;
   if (!p.present) return points;
   if (!p.out) points += deer ? POINTS.escape : POINTS.standing;

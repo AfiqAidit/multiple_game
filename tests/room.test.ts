@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NPC_DEER, type Actor, type Game } from '../src/forest/game';
-import { ROUND_SECONDS, type Mission } from '../src/forest/missions';
+import { EAT_REACH, HUNGER_RATES, MEAL, MUSHROOMS_AT_ONCE, REGROW_SECONDS, ROUND_SECONDS } from '../src/forest/hunger';
 import { EMPTY_ROOM_LIFE, Hub, MAX_MISSES, MISS_PAUSE } from '../src/net/hub';
 import { cleanName, parseClientMessage, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { GRACE, MAX_HUNTERS, MAX_PLAYERS, Room, SNAPSHOT_EVERY } from '../src/net/room';
@@ -126,15 +126,17 @@ describe('a round', () => {
     return { ...world, code, players, deer: players.slice(0, -1), hunter: players.at(-1)! };
   };
 
-  it('gives each player their own character and only deer a mission list', () => {
+  it('gives each player their own character and only deer a hunger bar', () => {
     const { deer, hunter, players } = started();
     const starts = players.map((p) => p.last('start')!);
     expect(new Set(starts.map((s) => s.you)).size).toBe(3);
     expect(starts[0].looks).toHaveLength(NPC_DEER + 3);
         expect(hunter.last('start')!.looks[hunter.last('start')!.you]).toBe('hunter');
-    expect(deer[0].last('state')!.deer!.places).toEqual([[], [], [], []]);
+    expect(deer[0].last('state')!.deer).toMatchObject({ hunger: 1, meals: 0 });
     expect(hunter.last('state')!.deer).toBeUndefined();
-    expect(deer[0].last('state')!.team).toEqual({ done: 0, target: 16 });
+    // The mushrooms are in the forest for everyone to see.
+    expect(deer[0].last('state')!.mushrooms).toHaveLength(MUSHROOMS_AT_ONCE);
+    expect(hunter.last('state')!.mushrooms).toEqual(deer[0].last('state')!.mushrooms);
   });
 
   it('never tells a hunter which deer are people', () => {
@@ -142,12 +144,12 @@ describe('a round', () => {
     run(2);
     const start = hunter.last('start')!;
     const state = hunter.last('state')!;
-    expect(Object.keys(start).sort()).toEqual(['looks', 'names', 'plan', 'role', 'type', 'you']);
+    expect(Object.keys(start).sort()).toEqual(['looks', 'names', 'role', 'type', 'you']);
     // The only name sent is the hunter's own, over the hunter's character.
     expect(start.names.filter(Boolean)).toEqual(['C']);
     expect(start.names[start.you]).toBe('C');
     expect(Object.keys(state).sort()).toEqual([
-      'actors', 'armed', 'chase', 'headStart', 'hunter', 'left', 'team', 'time', 'type',
+      'actors', 'armed', 'chase', 'headStart', 'hunter', 'left', 'mushrooms', 'time', 'type',
     ]);
     expect(Object.keys(state.hunter!).sort()).toEqual(['bolts', 'down', 'reload']);
     expect(state.actors.every((a) => a.length === 5 && a.every((n) => typeof n === 'number'))).toBe(true);
@@ -193,14 +195,16 @@ describe('a round', () => {
     expect(deer[0].last('state')!.actors[you].every(Number.isFinite)).toBe(true);
   });
 
-  it('is lost when time runs out, and returns everyone to the lobby', () => {
+  it('is lost by deer who never eat: they starve, and everyone returns to the lobby', () => {
     const { players, run } = started();
-    run(ROUND_SECONDS + 1);
+    run(ROUND_SECONDS);
     for (const p of players) {
-      expect(p.last('end')).toMatchObject({ reason: 'time', done: 0, target: 16 });
+      expect(p.last('end')).toMatchObject({ reason: 'caught', meals: 0 });
       expect(p.last('lobby')!.playing).toBe(false);
     }
     expect(players[0].last('end')!.results.map((r) => r.name)).toEqual(['A', 'B', 'C']);
+    // About 91 seconds on a full bar, so the round ended long before the clock.
+    expect(players[0].last('state')!.left).toBeGreaterThan(ROUND_SECONDS - 100);
   });
 
   it('can be played again', () => {
@@ -221,7 +225,7 @@ describe('a round', () => {
     expect(late.last('state')).toBeUndefined();
   });
 
-  it('hands a dropped player back their deer and missions', () => {
+  it('hands a dropped player back their deer and hunger', () => {
     const { deer, browser, code, run } = started();
     const before = deer[1].last('start')!;
     const { token } = deer[1].last('joined')!;
@@ -231,7 +235,7 @@ describe('a round', () => {
     again.send({ type: 'join', code, name: 'B', token });
     expect(again.last('start')).toEqual(before);
     run(0.2);
-    expect(again.last('state')!.deer!.places).toHaveLength(4);
+    expect(again.last('state')!.deer).toMatchObject({ meals: 0 });
     expect(deer[0].last('lobby')!.players).toHaveLength(3);
   });
 
@@ -245,13 +249,19 @@ describe('a round', () => {
     expect(Math.hypot(x1 - x0, z1 - z0)).toBeGreaterThan(1);
   });
 
-  it('stops expecting missions from deer who do not come back', () => {
-    const { deer, run } = started();
+  it('does not starve the deer of a player who dropped', () => {
+    const { deer, code, room, run } = started();
+    const you = deer[1].last('start')!.you;
     deer[1].drop();
-    run(GRACE - 1);
-    expect(deer[0].last('state')!.team.target).toBe(16);
-    run(2);
-    expect(deer[0].last('state')!.team.target).toBe(8);
+    type Seats = { round: { seats: { hunger: number; out: boolean }[] } };
+    const { seats } = (room(code) as unknown as Seats).round;
+    // The other deer is kept fed, so the round carries on while the dropped one waits.
+    run(120, () => {
+      seats[0].hunger = 1;
+    });
+    expect(seats[1].out).toBe(false);
+    expect(seats[1].hunger).toBeGreaterThan(0.5);
+    expect(deer[0].last('state')!.actors[you][4]).not.toBe(-1);
   });
 
   it('ends if every deer leaves', () => {
@@ -267,32 +277,99 @@ describe('a round', () => {
     const { code, players } = party(['A', 'H']);
     chooseHunters(players[0], [players[1].you()]);
     players[0].send({ type: 'start' });
-    type Inside = { round: { game: Game; seats: { actor: Actor; missions: Mission[] }[] } };
+    type Inside = {
+      round: {
+        game: Game;
+        seats: { actor: Actor; hunger: number; meals: number; out: boolean }[];
+        garden: { growing: number[] };
+      };
+    };
     const inside = (room(code) as unknown as Inside).round;
     return { players, run, ...inside };
   };
+  const hold = { type: 'input', x: 0, z: 0, run: false } as const;
 
-  it('counts a mission when a player presses use at the right place', () => {
-    const { players, run, game, seats } = pair();
-    const [{ actor, missions }] = seats;
-    const spot = game.forest.spots.find((s) => s.kind === missions[0].kind)!;
+  it('feeds a deer that presses use beside a mushroom, once', () => {
+    const { players, run, game, seats, garden } = pair();
+    const [seat] = seats;
+    const place = game.forest.mushrooms[garden.growing[0]];
     // Only your deer, so nothing nudges it.
-    game.actors = [actor];
-    Object.assign(actor.mover, { x: spot.x + spot.stand, z: spot.z, speed: 0 });
-    players[0].send({ type: 'input', x: 0, z: 0, run: false, use: 'use' });
-    run(10, () => players[0].send({ type: 'input', x: 0, z: 0, run: false }));
-    expect(players[0].last('state')!.deer!.places[0]).toEqual([game.forest.spots.indexOf(spot)]);
-    expect(players[0].last('state')!.team.done).toBe(1);
+    game.actors = [seat.actor];
+    Object.assign(seat.actor.mover, { x: place.x + 0.8, z: place.z, speed: 0 });
+    seat.hunger = 0.4;
+    players[0].send({ ...hold, use: 'use' });
+    run(4, () => players[0].send(hold));
+    expect(seat.meals).toBe(1);
+    const state = players[0].last('state')!;
+    expect(state.deer!.meals).toBe(1);
+    expect(state.deer!.hunger).toBeCloseTo(0.4 + MEAL - 4 * HUNGER_RATES[1], 1);
+    // Gone for everyone, and not eaten a second time.
+    expect(state.mushrooms).toHaveLength(MUSHROOMS_AT_ONCE - 1);
+    expect(state.mushrooms.some(([x, z]) => Math.hypot(x - place.x, z - place.z) < 0.01)).toBe(false);
+    run(2, () => players[0].send({ ...hold, use: 'use' }));
+    expect(seat.meals).toBe(1);
   });
 
-  it('is won when the team reaches its target', () => {
+  it('does not feed a deer that only pretends to graze', () => {
+    const { players, run, game, seats, garden } = pair();
+    const [seat] = seats;
+    const near = garden.growing.map((i) => game.forest.mushrooms[i]);
+    // A place at least a few metres from every mushroom.
+    const away = { x: 0, z: 14 };
+    expect(near.every((m) => Math.hypot(m.x - away.x, m.z - away.z) > EAT_REACH + 2)).toBe(true);
+    game.actors = [seat.actor];
+    Object.assign(seat.actor.mover, { x: away.x, z: away.z, speed: 0 });
+    seat.hunger = 0.5;
+    players[0].send({ ...hold, use: 'use' });
+    run(4, () => players[0].send(hold));
+    expect(seat.meals).toBe(0);
+    expect(players[0].last('state')!.deer!.hunger).toBeLessThan(0.5);
+  });
+
+  it('lets a mushroom grow back somewhere else after a while', () => {
+    const { players, run, game, seats, garden } = pair();
+    const [seat] = seats;
+    const eaten = garden.growing[0];
+    const place = game.forest.mushrooms[eaten];
+    game.actors = [seat.actor];
+    Object.assign(seat.actor.mover, { x: place.x + 0.8, z: place.z, speed: 0 });
+    players[0].send({ ...hold, use: 'use' });
+    run(4, () => players[0].send(hold));
+    expect(garden.growing).toHaveLength(MUSHROOMS_AT_ONCE - 1);
+    run(REGROW_SECONDS, () => players[0].send(hold));
+    expect(garden.growing).toHaveLength(MUSHROOMS_AT_ONCE);
+    expect(garden.growing).not.toContain(eaten);
+  });
+
+  it('never lets computer deer eat the mushrooms', () => {
+    const { players, run } = pair();
+    const before = players[0].last('state')!.mushrooms;
+    run(60);
+    expect(players[0].last('state')!.mushrooms).toEqual(before);
+  });
+
+  it('starves a deer whose bar empties, and tells everyone', () => {
     const { players, run, seats } = pair();
-    const [{ missions }] = seats;
-    missions[0].places.push(1, 2, 3);
-    missions[1].places.push(0, 0);
-    missions[2].places.push(4, 5, 6);
-    run(0.1);
-    expect(players[0].last('end')).toMatchObject({ reason: 'complete', done: 8, target: 8 });
+    seats[0].hunger = 0.01;
+    run(1);
+    expect(seats[0].out).toBe(true);
+    for (const p of players) expect(p.inbox.some((m) => m.type === 'starved' && m.name === 'A')).toBe(true);
+    expect(players[0].last('state')!.deer!.caught).toBe(true);
+    run(4);
+    expect(players[1].last('end')).toMatchObject({ reason: 'caught' });
+  });
+
+  it('is won by the deer who lasts until the clock runs out', () => {
+    const { players, run, seats } = pair();
+    run(ROUND_SECONDS - 1, () => {
+      seats[0].hunger = 1;
+    });
+    expect(players[0].last('end')).toBeUndefined();
+    run(2, () => {
+      seats[0].hunger = 1;
+    });
+    expect(players[0].last('end')).toMatchObject({ reason: 'lasted' });
+    expect(players[1].last('end')!.results.find((r) => r.name === 'A')!.points).toBeGreaterThan(0);
   });
 });
 

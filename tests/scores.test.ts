@@ -7,16 +7,16 @@ import { GRACE, Room, type RoomOptions } from '../src/net/room';
 import { autoHunters, hunterCount, POINTS, roundPoints, Scoreboard, winnerOf, type Performance } from '../src/net/scores';
 
 const deer = (extra: Partial<Performance> = {}): Performance => ({
-  role: 'deer', missions: 0, out: false, catches: 0, knockdowns: 0, present: true, ...extra,
+  role: 'deer', meals: 0, out: false, catches: 0, knockdowns: 0, present: true, ...extra,
 });
 const hunter = (extra: Partial<Performance> = {}): Performance => deer({ role: 'hunter', ...extra });
 
 describe('points', () => {
-  it('reward a deer for missions, escaping, knockdowns and winning', () => {
-    expect(roundPoints(deer({ missions: 6, knockdowns: 1 }), 'deer')).toBe(
-      6 * POINTS.mission + POINTS.knockdown + POINTS.escape + POINTS.win,
+  it('reward a deer for mushrooms, lasting, knockdowns and winning', () => {
+    expect(roundPoints(deer({ meals: 6, knockdowns: 1 }), 'deer')).toBe(
+      6 * POINTS.meal + POINTS.knockdown + POINTS.escape + POINTS.win,
     );
-    expect(roundPoints(deer({ missions: 4, out: true }), 'hunter')).toBe(4);
+    expect(roundPoints(deer({ meals: 4, out: true }), 'hunter')).toBe(4);
   });
 
   it('reward a hunter for catches, staying up and winning', () => {
@@ -25,14 +25,16 @@ describe('points', () => {
   });
 
   it('give someone who left only what they did', () => {
-    expect(roundPoints(deer({ missions: 3, present: false }), 'deer')).toBe(3);
+    expect(roundPoints(deer({ meals: 3, present: false }), 'deer')).toBe(3);
     expect(roundPoints(hunter({ catches: 2, present: false }), 'hunter')).toBe(2 * POINTS.catch);
   });
 
   it('know which side won', () => {
-    for (const reason of ['complete', 'hunted-down', 'hunters-left'] as const) expect(winnerOf(reason)).toBe('deer');
-    for (const reason of ['caught', 'survived', 'time'] as const) expect(winnerOf(reason)).toBe('hunter');
+    for (const reason of ['lasted', 'hunted-down', 'hunters-left'] as const) expect(winnerOf(reason)).toBe('deer');
+    for (const reason of ['caught', 'survived'] as const) expect(winnerOf(reason)).toBe('hunter');
     expect(winnerOf('abandoned')).toBeNull();
+    // A practice round with no deer has no winner.
+    expect(winnerOf('time')).toBeNull();
   });
 });
 
@@ -137,11 +139,11 @@ describe('scores in a room', () => {
     }
     expect(seen.size).toBe(4);
     expect(board().rounds).toBe(4);
-    // Time ran out each round: a hunter scored winning and standing, a deer escaping.
-    const hunting = POINTS.win + POINTS.standing;
-    expect(board().players.map((p) => p.points)).toEqual(Array(4).fill(hunting + 3 * POINTS.escape));
+    // The deer lasted each round: a hunter scored standing, a deer escaping and winning.
+    const deerPoints = POINTS.escape + POINTS.win;
+    expect(board().players.map((p) => p.points)).toEqual(Array(4).fill(POINTS.standing + 3 * deerPoints));
     expect(players[0].last('end')!.results.map((r) => r.points).sort((a, b) => a - b)).toEqual([
-      POINTS.escape, POINTS.escape, POINTS.escape, hunting,
+      POINTS.standing, deerPoints, deerPoints, deerPoints,
     ]);
   });
 
@@ -169,20 +171,18 @@ describe('scores in a room', () => {
     expect(board().players.find((p) => p.name === 'P2')!.points).toBe(before);
   });
 
-  const plan = { berries: 3, meadow: 3, scratch: 3, pond: 2 };
-
   it('lets only the host change settings, choose hunters or erase scores', () => {
     const { players, board, hunters, playOut } = lobby(8);
     const before = hunters();
-    players[1].send({ type: 'settings', hunters: 5, plan, goal: 3 });
+    players[1].send({ type: 'settings', hunters: 5, hunger: 2 });
     players[1].send({ type: 'pick', player: players[1].id });
     players[1].send({ type: 'shuffle' });
     players[1].send({ type: 'reset-scores' });
-    expect(board().settings).toEqual({ hunters: 0, plan, goal: 8 });
+    expect(board().settings).toEqual({ hunters: 0, hunger: 1 });
     expect(hunters()).toEqual(before);
     expect(players[1].last('error')!.message).toMatch(/host/);
 
-    players[0].send({ type: 'settings', hunters: 3, plan, goal: 8 });
+    players[0].send({ type: 'settings', hunters: 3, hunger: 1 });
     expect(hunters()).toHaveLength(3);
     playOut();
     players[0].send({ type: 'reset-scores' });
@@ -192,7 +192,7 @@ describe('scores in a room', () => {
 
   it('allows up to six hunters, always leaving a deer', () => {
     const big = lobby(15);
-    big.players[0].send({ type: 'settings', hunters: 6, plan, goal: 8 });
+    big.players[0].send({ type: 'settings', hunters: 6, hunger: 1 });
     expect(big.hunters()).toHaveLength(6);
     big.players[0].send({ type: 'start' });
     const starts = big.players.map((p) => p.last('start')!);
@@ -200,7 +200,7 @@ describe('scores in a room', () => {
     expect(starts[0].names.filter(Boolean)).toHaveLength(6);
 
     const small = lobby(4);
-    small.players[0].send({ type: 'settings', hunters: 6, plan, goal: 8 });
+    small.players[0].send({ type: 'settings', hunters: 6, hunger: 1 });
     expect(small.hunters()).toHaveLength(3);
   });
 
@@ -231,30 +231,28 @@ describe('scores in a room', () => {
     expect(board().picked).toBe(false);
   });
 
-  it('gives deer the missions and team goal the host sets', () => {
+  it('starts every deer with a full bar, at the speed the host sets', () => {
     const { players, hunters } = lobby(4);
-    const custom = { berries: 5, meadow: 0, scratch: 1, pond: 0 };
-    players[0].send({ type: 'settings', hunters: 1, plan: custom, goal: 99 });
+    players[0].send({ type: 'settings', hunters: 1, hunger: 2 });
     const [hunter] = hunters();
     players[0].send({ type: 'start' });
     const deer = players.find((p) => `P${p.id - 1}` !== hunter)!;
-    expect(deer.last('start')!.plan).toEqual(custom);
-    expect(deer.last('state')!.deer!.places).toEqual([[], []]);
-    // The goal cannot exceed one list: 6 actions each for 3 deer.
-    expect(deer.last('state')!.team.target).toBe(18);
+    expect(deer.last('state')!.deer).toMatchObject({ hunger: 1, meals: 0 });
+    expect(deer.last('state')!.mushrooms.length).toBeGreaterThan(0);
   });
 
   it('refuses settings that make no sense', () => {
-    const none = { berries: 0, meadow: 0, scratch: 0, pond: 0 };
     for (const bad of [
-      { hunters: 7, plan, goal: 8 },
-      { hunters: 1.5, plan, goal: 8 },
-      { hunters: 1, plan: none, goal: 1 },
-      { hunters: 1, plan: { ...plan, pond: 99 }, goal: 8 },
-      { hunters: 1, plan: null, goal: 8 },
+      { hunters: 7, hunger: 1 },
+      { hunters: 1.5, hunger: 1 },
+      { hunters: 1, hunger: 3 },
+      { hunters: 1, hunger: -1 },
+      { hunters: 1, hunger: 'fast' },
+      { hunters: 1 },
     ]) {
       expect(parseClientMessage({ type: 'settings', ...bad })).toBeNull();
     }
+    expect(parseClientMessage({ type: 'settings', hunters: 2, hunger: 0 })).toEqual({ type: 'settings', hunters: 2, hunger: 0 });
   });
 
   it('needs two players to take turns', () => {

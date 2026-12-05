@@ -1,7 +1,6 @@
 // The screens before, between and during rounds. Player names are always set as
 // plain text, never as HTML.
 import type { Role } from '../forest/game';
-import { KINDS, MAX_TASK, planActions } from '../forest/missions';
 import type { ServerMessage, Settings } from '../net/protocol';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -67,31 +66,33 @@ export function leader(lobby: Lobby): string {
 }
 
 function describe(ending: Ending, practice: boolean): { title: string; text: string } {
-  const progress = `The team finished ${ending.done} of ${ending.target} missions.`;
-  // A hunter practising alone has no team or rivals to report on.
-  if (practice && ending.target === 0) {
+  const fed = ending.meals === 1 ? '1 mushroom was eaten.' : `${ending.meals} mushrooms were eaten.`;
+  // A hunter practising alone has no deer to report on.
+  if (practice && ending.results.every((r) => r.role === 'hunter')) {
     const title = ending.reason === 'out-of-bolts' ? 'Out of bolts' : 'Time is up';
     return { title, text: '' };
   }
   if (practice && ending.reason === 'hunted-down') return { title: 'Hunter down!', text: '' };
   if (practice && ending.reason === 'survived') return { title: 'The hunter got away', text: '' };
   if (practice) {
-    return { title: ending.reason === 'complete' ? 'Missions complete!' : 'Time is up', text: progress };
+    return ending.reason === 'lasted'
+      ? { title: 'You lasted the round!', text: fed }
+      : { title: 'Starved or caught', text: fed };
   }
   switch (ending.reason) {
-    case 'complete':
-      return { title: 'The deer win!', text: progress };
+    case 'lasted':
+      return { title: 'The deer win!', text: `At least one deer lasted the round. ${fed}` };
     case 'hunted-down':
-      return { title: 'The deer win!', text: `They knocked down every hunter. ${progress}` };
+      return { title: 'The deer win!', text: `They knocked down every hunter. ${fed}` };
     case 'hunters-left':
-      return { title: 'The deer win!', text: `All the hunters left. ${progress}` };
+      return { title: 'The deer win!', text: `All the hunters left. ${fed}` };
     case 'caught':
-      return { title: 'The hunters win!', text: `Every deer player was caught. ${progress}` };
+      return { title: 'The hunters win!', text: `Every deer player was caught or starved. ${fed}` };
     case 'survived':
-      return { title: 'The hunters win!', text: `They survived without bolts. ${progress}` };
+      return { title: 'The hunters win!', text: `They survived without bolts. ${fed}` };
     case 'time':
     case 'out-of-bolts':
-      return { title: 'The hunters win!', text: `Time ran out. ${progress}` };
+      return { title: 'Round over', text: '' };
     case 'abandoned':
       return { title: 'Round over', text: 'All the deer players left.' };
   }
@@ -107,26 +108,12 @@ function switchRole(id: number, name: string, role: string): HTMLButtonElement {
   return button;
 }
 
-/** Fills a list of numbers, rebuilding it only when its range changes. */
-function numbers(id: string, from: number, to: number, value: number): void {
-  const select = $<HTMLSelectElement>(id);
-  const range = `${from}-${to}`;
-  if (select.dataset.range !== range) {
-    select.dataset.range = range;
-    select.replaceChildren(
-      ...Array.from({ length: to - from + 1 }, (_, i) => new Option(String(from + i), String(from + i))),
-    );
-  }
-  select.value = String(value);
-}
-
-function renderSettings({ hunters, plan, goal }: Settings, picked: boolean): void {
+function renderSettings({ hunters, hunger }: Settings, picked: boolean): void {
   $<HTMLSelectElement>('hunter-count').value = String(hunters);
   // A hand-picked team decides the number itself.
   $<HTMLSelectElement>('hunter-count').disabled = picked;
   $('shuffle').textContent = picked ? 'Choose at random' : 'Draw again';
-  for (const kind of KINDS) numbers(`task-${kind}`, 0, MAX_TASK, plan[kind]);
-  numbers('goal', 1, planActions(plan), goal);
+  $<HTMLSelectElement>('hunger-speed').value = String(hunger);
 }
 
 function renderBoard(lobby: Lobby, you: number, choosing: boolean): void {
@@ -181,7 +168,6 @@ export function renderMenu(state: MenuState): void {
 
   $('invite').hidden = practice;
   $('settings').hidden = !choosing;
-  $('mission-settings').hidden = !choosing;
   $('board').hidden = practice;
   $('standing').hidden = practice || lobby.rounds === 0;
   $('reset-scores').hidden = !choosing || lobby.rounds === 0;

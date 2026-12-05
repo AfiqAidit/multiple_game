@@ -41,9 +41,15 @@ export interface Placement {
 
 export interface Forest {
   spots: Spot[];
+  /** The places where a mushroom can grow. Only some have one at a time. */
+  mushrooms: { x: number; z: number }[];
   obstacles: Obstacle[];
   scenery: Placement[];
 }
+
+/** How many places can grow a mushroom, and the least distance between two of them. */
+const MUSHROOM_PLACES = 24;
+const MUSHROOM_GAP = 6;
 
 export const POND: Spot = { kind: 'pond', x: -13, z: -9, stand: 6.6, activity: 'drink' };
 export const POND_RADIUS = 5.6;
@@ -175,5 +181,18 @@ export function createForest(seed = 20261): Forest {
     place(model, x, z, between(7, 11), { outside: true });
   }
 
-  return { spots: SPOTS, obstacles, scenery };
+  // Mushrooms have a generator of their own, so adding them leaves the trees where they were.
+  const grow = randomFrom(seed + 1);
+  const mushrooms: Forest['mushrooms'] = [];
+  for (let tries = 0; mushrooms.length < MUSHROOM_PLACES && tries < 4000; tries++) {
+    const angle = grow() * Math.PI * 2;
+    const radius = Math.sqrt(4 ** 2 + grow() * ((PLAY_RADIUS - 4) ** 2 - 4 ** 2));
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const clear = clearOfObstacles(x, z, 1.4) && clearOfSpots(x, z, 1);
+    const apart = mushrooms.every((m) => Math.hypot(m.x - x, m.z - z) > MUSHROOM_GAP);
+    if (clear && apart) mushrooms.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 });
+  }
+
+  return { spots: SPOTS, mushrooms, obstacles, scenery };
 }
