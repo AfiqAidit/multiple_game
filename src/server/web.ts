@@ -14,10 +14,16 @@ const TYPES: Record<string, string> = {
   '.bin': 'application/octet-stream',
   '.obj': 'text/plain; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
   '.jpg': 'image/jpeg',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
 };
+
+/** Short addresses for the extra games. */
+const PAGES: Record<string, string> = { '/imposter': '/imposter.html', '/rush': '/rush.html', '/screen': '/screen.html' };
 
 export function webServer(folder: string): Server {
   const root = resolve(folder);
@@ -33,6 +39,8 @@ export function webServer(folder: string): Server {
     } catch {
       return reply(400, 'Bad request');
     }
+    // The extra games have pages of their own, with short addresses.
+    path = PAGES[path] ?? path;
     const file = join(root, path.endsWith('/') ? `${path}index.html` : path);
     // Never serve anything outside the game folder.
     if (!file.startsWith(root + sep)) return reply(403, 'Forbidden');

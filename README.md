@@ -41,6 +41,146 @@ else opens the address shown after "For other players". Then:
 Keep the window open and the host laptop awake. Press Ctrl+C to stop. To use a
 different port, set `PORT` before starting.
 
+## Imposter (second game)
+
+A quick word-bluffing game on the same server, for 3 to 20 players on laptops or
+phones. Open `/imposter` (for example `http://localhost:4000/imposter`) instead of
+the forest page. Rooms, the host code and the Render service are shared with the
+forest game; the two games never share rooms or scores.
+
+1. The host types the host code in the **Room code** box, then clicks **Create a
+   room**. Others **scan the QR code** in the host's lobby, or open the address
+   shown and type the 4-character code, then click **Join**. Click the QR code to
+   fill the screen. It uses the laptop's Wi-Fi address even if the host opened the
+   page as `localhost` (there is no QR code under `npm run dev`).
+2. Everyone except the **imposter** sees a secret word (for example "Nasi lemak").
+   The imposter sees only the category (for example "Malaysian food").
+3. **Clues:** in turn, each player types a one-word clue, 25 seconds each. The
+   crew cannot type the secret word itself.
+4. **Discuss:** 90 seconds to talk it out. The host can start the vote early.
+5. **Vote:** pick the imposter. A tie picks nobody. The vote counts as soon as
+   everyone has chosen.
+6. If the group picks an imposter, that imposter gets **one guess** at the word.
+7. Results show the word, the imposter and who voted for whom.
+
+| Result | Who wins | Points |
+| --- | --- | --- |
+| Imposter picked, guess wrong | Crew | Each crew member 3, and 2 more for voting for an imposter |
+| Imposter picked, guess right | Imposter | Imposter 3, crew only the 2 for a correct vote |
+| Nobody picked, or a crew member picked | Imposter | Imposter 5, crew only the 2 for a correct vote |
+
+- **Host settings (lobby):** number of imposters (automatic is 1, or 2 from 10
+  players, and the crew is always the majority) and the category. Words are in
+  `src/imposter/words.ts` and are easy to add to. Points and times are at the top
+  of `src/imposter/room.ts`.
+- **Fair turns:** whoever has been the imposter least goes first, so with a
+  group everyone gets a go before anyone repeats.
+- **Dropping out:** a refresh keeps your place. A dropped player's clue turn is
+  skipped after 5 seconds, and a vote stops waiting for them after 15. If fewer
+  than 3 players remain, the round is cancelled and scores nothing.
+- **Latecomers** watch the round without seeing the word and join the next one.
+- The points are untried with real players.
+
+## Team Rush (third game)
+
+A quick team-versus-team game for up to 24 players on **phones or laptops**, with
+the scoreboard on a TV or projector. Nobody installs anything: it is the same
+host program and the same web address as the other games.
+
+The Antler and Arrow front page has links to it under **Other games**.
+
+| Page | Who opens it |
+| --- | --- |
+| `/screen` | The host, on the laptop connected to the TV. Type the host code, click **Open a room**. It shows a QR code, the room code, the teams, the live race and the results, and has the host's buttons. |
+| `/rush` | Everyone else, on their phone. **Scan the QR code**, or open this page and type the 4-character code. Then type a name and pick a pet. |
+
+- **The QR code** fills in the room code. Click it to show it full screen. During
+  a match, latecomers can use the small **QR** button.
+- If the host opens the big screen as `localhost`, the code points to the
+  laptop's Wi-Fi address instead, because phones cannot reach `localhost`. If the
+  laptop has more than one network and phones cannot connect, click **Not
+  working? Try another address**. Under `npm run dev` there is no QR code.
+
+1. Players are split into teams, balanced as they join, and each phone turns its
+   team's colour. The host picks **Teams: 2, 3 or 4**: the **Tigers** (red),
+   **Penguins** (blue), **Pandas** (green) and **Pigs** (pink). Changing the number,
+   or **Shuffle teams**, deals everyone out again. Tap **⇄** beside a name to move
+   someone to the next team. Every team needs at least one player. While waiting,
+   tapping your pet makes it hop on the big screen.
+2. The host picks 4, 6 or 8 rounds (6 takes about 4 minutes) and clicks **Start
+   the match**.
+   - **Games** opens the list of mini-games. Switch each one in or out of the
+     match. With more rounds than games chosen, games repeat. The choice is
+     remembered in the host's browser.
+   - **Try it now** under a game plays one test round of it, which needs only one
+     player. The big screen then shows what each player counted and the points it
+     earned, with **Try it again** and **Back to the lobby**. Each round opens with a moving how-to and a 3, 2, 1 countdown.
+   There is no practice round.
+   - **Surprise round** is the last tile under **Games**. On by default and
+     remembered like the other choices. Switch it off and a match has only normal
+     rounds. Its **Try it now** plays it once.
+3. Each round is a 15 to 30 second mini-game that **everyone plays at once**:
+
+   | Game | What players do |
+   | --- | --- |
+   | Tap Rush | Tap as fast as they can |
+   | Memory | Repeat a growing colour pattern |
+   | Quick Maths | Pick the right answer |
+   | Odd One Out | Spot the face or pet that is slightly different, in grids from 3×3 to 6×6 |
+   | Stop the Bar | Stop a sweeping bar in the green. A miss costs one of 5 hearts; the game ends with the hearts or after 30 seconds |
+   | Pet Pop | Tap pets as they pop up, but not the bombs |
+   | Swipe Dash | Swipe the way an arrow points, or the opposite way if it is red |
+   | Pump It | Pump a balloon for points and bank them before it bursts |
+
+   No game repeats within a match, and a match includes the games the one before
+   left out.
+
+   **The surprise round, Trick Button.** Once per match, in the last third, an
+   extra round is played on top of the 4, 6 or 8. The big screen shows **DOUBLE
+   POINTS**. There is **no moving how-to**, because it would give the trick away:
+   the intro only says "Special round: read every line carefully!"
+
+   1. **Remember! (6 s):** two rules appear, such as "If you see ⭐, PRESS TWICE" or
+      "If the button shakes, DO NOTHING". They never appear again.
+   2. **Five steps (4 s each):** a line of text, sometimes a picture, sometimes a
+      shaking or red button. Press, do not press, press twice, or hold the button
+      (1.2 s). The first step is always an easy "PRESS!". The coloured dots show
+      whether each step was right.
+   3. Five of 13 tricks are drawn for each match (the same five on every phone, at
+      most two rules to remember). They include a picture that beats the words, a
+      fake 3, 2, 1 countdown where only "PRESS NOW" counts, and "press only for your
+      own team's pet" (it works with 2, 3 or 4 teams).
+   4. **Scoring:** +1 for each right step, −1 for a wrong one, +2 for five right in a
+      row, then **doubled**, and **+100 for a perfect run**. The most is **400**
+      instead of 200. A count of 4 is worth 200. Teams are still averaged.
+4. A team's score for the round is the **average** of its players, so a team
+   with one more person has no advantage. 100 points is an ordinary good result,
+   and **200 is the most** anyone can earn in a round (400 in the surprise round). Every 5 right in a row
+   adds 2 to the count in Quick Maths, Odd One Out, Swipe Dash and Pet Pop, and
+   every 5 hits in a row adds 20 in Stop the Bar.
+5. The race track fills up round by round. The higher total at the end wins.
+   The three players with the most points are shown as most valuable.
+
+- **Sound** plays only on the big screen. It starts after the first click there,
+  and the speaker button turns it off. Phones stay quiet; Android phones buzz.
+- **No host needed during a round:** every phase moves on by itself. The host's
+  **Skip** buttons only save time.
+- **The room checks every score.** The phone sends what the player did, and the
+  host program works out the score again from the same puzzle. A phone cannot
+  claim a score, and impossible results (such as 30 taps a second) are capped.
+  Someone determined who writes their own code could still play the puzzles
+  perfectly, since the puzzle is on their phone. In Pump It that includes knowing
+  when each balloon will burst.
+- **Dropping out:** refreshing or reconnecting keeps your place and team. After
+  15 seconds without a connection a player stops counting towards their team's
+  average. Joining late puts you in the smaller team from the next round.
+- **Phones** are kept awake while you are in a room, where the browser allows it.
+- The par values and round counts are **untried with real players**. They are in
+  `src/rush/games/` (one small file for each mini-game) and `src/rush/room.ts`.
+  Adding a mini-game is a new file there and a screen for it in `src/rush/play/`.
+- Tried in a desktop browser with the phone-sized view and simulated players, but
+  not yet on a real iPhone or Android phone.
+
 ## Host settings
 
 Only the host sees these, in the lobby.
@@ -313,6 +453,9 @@ npm run build
 | `src/net/scores.ts` | Points, the scoreboard and whose turn it is to hunt |
 | `src/audio/` | When sounds play (`director.ts`) and how they are generated (`synth.ts`) |
 | `src/net/` | Rooms, lobby, messages and smoothing between updates |
+| `src/imposter/` | The imposter game: rules (`room.ts`), words, messages, server link and page |
+| `src/rush/` | Team Rush: rules (`room.ts`), mini-games (`games/`), phone screens (`play/`), phone page (`main.ts`) and big screen (`screen.ts`) |
+| `src/party/` | What the imposter and rush games share: room codes, the host code, the socket, join links and QR codes, and a small page builder |
 | `src/server/` | The host program: web server and live connections |
 | `src/client/` | Menus, connection and 3D view in the browser |
 | `src/forest/render/` | Model loading, scenery and animation |
@@ -325,5 +468,7 @@ npm run build
 [Kay Lousberg](https://www.kaylousberg.com), released under CC0. The game does
 not use files from Oh Deer or any other commercial game.
 
-Libraries: [three.js](https://threejs.org) (MIT) and
-[ws](https://github.com/websockets/ws) (MIT).
+Libraries: [three.js](https://threejs.org) (MIT),
+[ws](https://github.com/websockets/ws) (MIT) and, for the join QR codes,
+[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
+QR Code is a registered trademark of DENSO WAVE.
