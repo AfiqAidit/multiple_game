@@ -420,8 +420,9 @@ installing the test tool.
   red-and-white clusters, in 24 possible places (at most 20 at once). A yellow marker floats over each one on deer screens, and only deer get
   it. Hunters can see the mushrooms themselves, and a mushroom that disappears
   shows that someone ate it there.
-- **Eating:** stand beside one, press **E** (or **Use**) and stay still for 2.5
-  seconds. The bar flashes green, there is a short message, and with
+- **Eating:** stand beside one and press **E** (or tap **Use**). Your deer turns and
+  lowers its head, and half a second later the mushroom is gone. Moving before
+  then cancels it. The bar flashes green, there is a short message, and with
   **Headphones** on a sound plays. A new mushroom grows elsewhere after 20 seconds, or 12 when fewer than half are
   left.
 - **Pretending:** pressing **E** anywhere else just grazes, which does nothing

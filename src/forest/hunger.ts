@@ -14,8 +14,11 @@ export const HUNGER_NAMES = ['Slow', 'Normal', 'Fast'] as const;
 
 /** How much of the bar one mushroom fills. */
 export const MEAL = 0.3;
-/** Seconds a deer must stand still beside a mushroom to eat it. */
-export const EAT_SECONDS = 2.5;
+/**
+ * Seconds a deer must stay still beside a mushroom before it is eaten: just long
+ * enough to turn and lower its head. The mushroom is gone as soon as it has.
+ */
+export const EAT_SECONDS = 0.5;
 /** How close to a mushroom a deer must be, in metres. */
 export const EAT_REACH = 1.6;
 /** The fewest mushrooms in the forest at once. With more deer players there is one for each. */

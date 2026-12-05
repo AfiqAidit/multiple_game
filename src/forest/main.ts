@@ -23,7 +23,7 @@ import '../client/hunger.css';
 import '../client/reload.css';
 import type { Look, Role } from './game';
 import { createHud } from './hud';
-import { DEFAULT_HUNGER, EAT_SECONDS, mushroomNear, type HungerSetting, type Point } from './hunger';
+import { DEFAULT_HUNGER, type HungerSetting, type Point } from './hunger';
 import { createForest, PLAY_RADIUS } from './layout';
 import { DURATION } from './mover';
 import { promptFor } from './prompt';
@@ -577,14 +577,13 @@ async function main() {
       return;
     }
 
-    // How far through eating, or another activity, your deer is. Eating a mushroom takes less than a full graze.
+    // How far through grazing, drinking or another activity your deer is.
     let progress: number | undefined;
     if (!deer?.activity) round!.fed = false;
-    // Once the mushroom is eaten the rest of the graze is just for show.
+    // A mushroom is eaten as soon as the deer lowers its head, so the rest of the graze needs no bar.
     if (deer?.activity && deer.activity !== 'headbutt' && deer.activity !== 'look' && !round!.fed) {
       const spent = DURATION[deer.activity] - (state.deer?.activityLeft ?? 0);
-      const eating = deer.activity === 'graze' && mushroomNear(round!.mushrooms, deer) >= 0;
-      progress = spent / (eating ? EAT_SECONDS : DURATION[deer.activity]);
+      progress = spent / DURATION[deer.activity];
     }
     hud.update({
       timeLeft: state.left,

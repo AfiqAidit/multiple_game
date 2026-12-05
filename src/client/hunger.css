@@ -10,11 +10,31 @@
   pointer-events: none;
 }
 
+#status .clock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 #status time {
-  display: block;
   font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* A clock beside the time, which turns red with it when time is short. */
+#status svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #b8c2cf;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#status time.urgent + svg {
+  stroke: #ff7a6b;
 }
 
 #hunger {
@@ -40,12 +60,23 @@
   --fill: #ffc857;
 }
 
+/* The track is the whole bar. The coloured part inside it is what is left. */
+#hunger-track {
+  flex: 1;
+  height: 18px;
+  padding: 2px;
+  border: 2px solid #ffffff99;
+  border-radius: 11px;
+  background: #10151dd9;
+  box-shadow: 0 2px 8px #0006;
+}
+
 #hunger-fill {
   display: block;
-  height: 16px;
-  border-radius: 8px;
+  height: 100%;
+  min-width: 0;
+  border-radius: 7px;
   background: var(--fill);
-  box-shadow: 0 0 0 3px #10151dcc;
   transition: width 0.25s linear, background-color 0.25s;
 }
 
