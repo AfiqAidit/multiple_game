@@ -181,6 +181,14 @@ export function synthesise(context: BaseAudioContext, out: AudioNode, voice: Voi
       noise('bandpass', 900, { at: 0.1, length: 0.07, level: 0.5, q: 1.4 });
       notes([523, 784], 0.1, 0.3, 0.28);
       break;
+    case 'crunch':
+      // The mushroom's crunch, with a bright little note on top that carries
+      // through the trees and echoes once.
+      noise('bandpass', 1300, { length: 0.08, level: 0.6, q: 1.4 });
+      noise('bandpass', 900, { at: 0.1, length: 0.07, level: 0.45, q: 1.4 });
+      tone('sine', 1319, { at: 0.04, to: 1760, length: 0.35, level: 0.3, attack: 0.01 });
+      tone('sine', 1319, { at: 0.26, to: 1760, length: 0.3, level: 0.12, attack: 0.01 });
+      break;
     case 'win':
       notes([392, 494, 587, 784], 0.14, 0.55, 0.32);
       break;

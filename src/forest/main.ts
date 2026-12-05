@@ -1,6 +1,6 @@
 // The player's side of the game: sends what you press to the room, and draws what
 // the room says is happening.
-import { createDirector, endCues, shotCues, type Listener as Ear } from '../audio/director';
+import { createDirector, crunchCues, endCues, shotCues, type Listener as Ear } from '../audio/director';
 import { connectOnline, connectPractice, type Connection, type Listener } from '../client/connection';
 import { renderMenu, showError, type Ending, type Joined, type Lobby } from '../client/menu';
 import { isTouch } from '../client/device';
@@ -288,6 +288,10 @@ async function main() {
               : `${who} missed`,
           message.outcome === 'caught' ? 'alert' : 'warn',
         );
+        return;
+      } else if (message.type === 'crunch') {
+        // Only hunters are told: a deer player ate a mushroom there.
+        if (round) sound.play(crunchCues(ear, message.x, message.z));
         return;
       } else if (message.type === 'starved') {
         if (!round) return;

@@ -425,6 +425,10 @@ installing the test tool.
   then cancels it. The bar flashes green, there is a short message, and with
   **Headphones** on a sound plays. A new mushroom grows elsewhere after 20 seconds, or 12 when fewer than half are
   left.
+- **Heard from afar:** when a deer player eats a mushroom, hunters (and only hunters)
+  hear a bright crunch from that spot, anywhere in the forest. It is louder when
+  closer, and shows which side it came from. Computer deer never make it, so it
+  means a real player.
 - **Pretending:** pressing **E** anywhere else just grazes, which does nothing
   but looks the same as a computer deer. Computer deer never eat mushrooms, but
   graze and drink all the time, so a player who stops to eat looks like any other.

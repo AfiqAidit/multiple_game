@@ -317,6 +317,21 @@ describe('a round', () => {
     expect(seat.meals).toBe(1);
   });
 
+  it('tells hunters, and only hunters, where a mushroom was eaten', () => {
+    const { players, run, game, seats, garden } = pair();
+    const [seat] = seats;
+    const place = game.forest.mushrooms[garden.growing[0]];
+    game.actors = [seat.actor];
+    Object.assign(seat.actor.mover, { x: place.x + 0.8, z: place.z, speed: 0 });
+    players[0].send({ ...hold, use: 'use' });
+    run(2, () => players[0].send(hold));
+    const crunches = (p: (typeof players)[number]) => p.inbox.filter((m) => m.type === 'crunch');
+    expect(crunches(players[0])).toHaveLength(0);
+    expect(crunches(players[1])).toHaveLength(1);
+    const [heard] = crunches(players[1]) as { x: number; z: number }[];
+    expect(Math.hypot(heard.x - seat.actor.mover.x, heard.z - seat.actor.mover.z)).toBeLessThan(0.1);
+  });
+
   it('does not feed a deer that only pretends to graze', () => {
     const { players, run, game, seats, garden } = pair();
     const [seat] = seats;

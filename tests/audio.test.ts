@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDirector, endCues, HEARD, place, shotCues, type Cue, type Scene, type Sound } from '../src/audio/director';
+import { createDirector, crunchCues, endCues, HEARD, place, shotCues, type Cue, type Scene, type Sound } from '../src/audio/director';
 import type { Look } from '../src/forest/game';
 import type { Pose } from '../src/net/timeline';
 
@@ -196,6 +196,19 @@ describe('round signals', () => {
     expect(shot('caught').map((c) => c.sound)).toEqual(['shot', 'caught']);
     expect(shot('deer').map((c) => c.sound)).toEqual(['shot', 'ordinary']);
     expect(shot('caught')[0].gain).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it('lets a hunter hear a mushroom eaten anywhere, fainter and from the right side when far', () => {
+    const ear = { x: 0, z: 0, yaw: 0 };
+    const near = crunchCues(ear, 3, 0)[0];
+    const far = crunchCues(ear, 60, 0)[0];
+    expect(near.sound).toBe('crunch');
+    expect(near.gain).toBeGreaterThan(far.gain);
+    // Never silent, even on the far side of the forest.
+    expect(far.gain).toBeGreaterThanOrEqual(0.2);
+    expect(crunchCues(ear, 200, 0)[0].gain).toBeGreaterThanOrEqual(0.2);
+    expect(far.pan).toBeGreaterThan(0);
+    expect(crunchCues(ear, -60, 0)[0].pan).toBeLessThan(0);
   });
 
   it('plays a winning or losing tune for your side', () => {

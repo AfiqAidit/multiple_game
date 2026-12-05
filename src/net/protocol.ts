@@ -158,6 +158,12 @@ export type ServerMessage =
       at: Vector;
     }
   | {
+      /** Only sent to hunters: a deer player ate a mushroom here, which carries far. */
+      type: 'crunch';
+      x: number;
+      z: number;
+    }
+  | {
       /** A deer player's hunger bar ran out. */
       type: 'starved';
       name: string;

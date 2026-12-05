@@ -15,7 +15,7 @@ export type Sound =
   // Shooting.
   | 'shot' | 'miss' | 'reloaded' | 'caught' | 'ordinary'
   // The round.
-  | 'start' | 'open' | 'tick' | 'meal' | 'win' | 'lose';
+  | 'start' | 'open' | 'tick' | 'meal' | 'crunch' | 'win' | 'lose';
 
 export interface Cue {
   sound: Sound;
@@ -204,6 +204,15 @@ export function shotCues(shot: Shot, listener: Listener, mine: boolean, detailed
     cues.push({ sound: 'ordinary', gain: 0.6, pan: 0 });
   }
   return cues;
+}
+
+/**
+ * A mushroom eaten somewhere in the forest, which only hunters are told about.
+ * It carries across the whole forest, and fades with distance but never to nothing.
+ */
+export function crunchCues(listener: Listener, x: number, z: number): Cue[] {
+  const at = place(listener, x, z, 90) ?? { gain: 0, pan: 0 };
+  return [{ sound: 'crunch', gain: Math.max(at.gain, 0.2), pan: at.pan }];
 }
 
 const DEER_WINS: EndReason[] = ['lasted', 'hunted-down', 'hunters-left'];

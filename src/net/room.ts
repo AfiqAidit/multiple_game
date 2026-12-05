@@ -450,6 +450,12 @@ export class Room {
           eat(round.garden, round.garden.growing[index]);
           seat.hunger = feed(seat.hunger);
           seat.meals++;
+          // Computer deer never eat mushrooms, so hunters are told where one was eaten.
+          for (const other of round.seats) {
+            if (other.role === 'hunter') {
+              this.members.get(other.memberId)?.client?.send({ type: 'crunch', x: round2(mover.x), z: round2(mover.z) });
+            }
+          }
         }
       }
       if (seat.hunger <= 0) {
