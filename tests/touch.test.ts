@@ -8,6 +8,8 @@ import {
   RUN_OFF,
   RUN_ON,
   wantsTouch,
+  zoomBox,
+  ZOOMED,
 } from '../src/client/touchMath';
 
 const R = 60;
@@ -85,5 +87,27 @@ describe('looking around by dragging', () => {
     const turn = lookTurn(100, -50);
     expect(turn.yaw).toBeCloseTo(-100 * LOOK_SPEED);
     expect(turn.pitch).toBeCloseTo(50 * LOOK_SPEED);
+  });
+});
+
+describe('looking while zoomed in', () => {
+  it('turns the same amount for the same movement of the finger', () => {
+    // At 2x zoom a finger covers half as many page pixels, so each one turns twice as far.
+    const plain = lookTurn(40, -20);
+    const zoomed = lookTurn(20, -10, undefined, 2);
+    expect(zoomed.yaw).toBeCloseTo(plain.yaw);
+    expect(zoomed.pitch).toBeCloseTo(plain.pitch);
+  });
+});
+
+describe('a page that has been zoomed in', () => {
+  it('has no box to draw into at normal size, or at a rounding error above it', () => {
+    expect(zoomBox(1, 0, 0, 812, 375)).toBeNull();
+    expect(zoomBox(1.01, 0, 0, 812, 375)).toBeNull();
+  });
+
+  it('gives the part in view once zoomed, so the controls stay reachable', () => {
+    expect(zoomBox(2, 120, 40, 406, 188)).toEqual({ left: 120, top: 40, width: 406, height: 188 });
+    expect(zoomBox(ZOOMED + 0.01, 0, 0, 100, 50)).not.toBeNull();
   });
 });

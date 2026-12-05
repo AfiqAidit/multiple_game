@@ -12,7 +12,7 @@ const CONTROLS = [
   ['Use', 'Eat, drink or rub antlers where you stand'],
   ['Headbutt', 'Knock down a hunter in the chase'],
   ['Look', 'Look around'],
-  ['Fire', 'Hunter: shoot'],
+  ['Fire', 'Hunter: shoot. Keep your thumb on it and drag to aim'],
   ['Pause', 'Menu (the round carries on)'],
 ] as const;
 

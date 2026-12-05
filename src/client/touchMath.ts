@@ -57,7 +57,29 @@ export function anchorStick(x: number, y: number, radius: number, width: number,
 /** Radians of turn for each pixel the finger drags across the right half of the screen. */
 export const LOOK_SPEED = 0.0048;
 
-/** How far a drag of (dx, dy) pixels turns the view: to the right and upwards are positive. */
-export function lookTurn(dx: number, dy: number, speed = LOOK_SPEED) {
-  return { yaw: -dx * speed, pitch: -dy * speed };
+/**
+ * How far a drag of (dx, dy) pixels turns the view: to the right and upwards are positive.
+ * When the page is zoomed in, a finger moves `zoom` times fewer page pixels for the same
+ * distance on the glass, so the drag is scaled back to feel the same.
+ */
+export function lookTurn(dx: number, dy: number, speed = LOOK_SPEED, zoom = 1) {
+  return { yaw: -dx * speed * zoom, pitch: -dy * speed * zoom };
+}
+
+/** A page zoomed in by more than this is treated as zoomed. Smaller values are rounding. */
+export const ZOOMED = 1.02;
+
+export interface ZoomBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The part of the page that is in view when it has been zoomed in, which is where the
+ * controls must be drawn to stay reachable. Nothing when the page is not zoomed.
+ */
+export function zoomBox(scale: number, left: number, top: number, width: number, height: number): ZoomBox | null {
+  return scale > ZOOMED ? { left, top, width, height } : null;
 }

@@ -197,7 +197,10 @@ Open the game's address in the phone's browser, then turn the phone sideways
   talks about glows.
 - **Caught players:** the stick flies the camera, with arrow buttons to rise and
   sink.
-- Both thumbs work at once. The page does not scroll or zoom while you play.
+- Both thumbs work at once, and a third finger can press a button as well. A hunter can
+  also keep a thumb on **Fire** and drag to aim, then tap it to shoot.
+- The page does not scroll or zoom while you play: double taps and pinches are
+  cancelled. If a phone zooms in anyway, the controls move to the part in view.
 - **Low graphics** starts ticked on touch screens, until someone changes it in
   **Settings**.
 - To try the controls on a computer, add `?touch=1` to the address
